@@ -81,7 +81,7 @@
       <tbody>
         {% for v in recent_visits %}
         <tr>
-          <td>{{ format_local(v.visit_time, "%Y-%m-%d %H:%M:%S") }}</td>
+          <td>{{ format_local(v.visit_time, "%Y-%m-%d %I:%M:%S %p") }}</td>
           <td>{{ v.day_of_week }}</td>
           <td>{{ v.employee.name }}</td>
           <td>{{ v.duration_seconds }}s</td>

@@ -24,6 +24,7 @@ import {
   RootStackParamList,
   VisitSummary,
 } from '../types';
+import {formatLocalDateTime12h} from '../utils/time';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'> & {
   employee: Employee | null;
@@ -67,9 +68,9 @@ export function HomeScreen({navigation, employee, onLogout}: Props) {
     ...queueItems.map(q => ({
       key: `q-${q.client_visit_id}`,
       shopName: q.shop_name,
-      subtitle: `${q.duration_seconds}s · ${new Date(
+      subtitle: `${q.duration_seconds}s · ${formatLocalDateTime12h(
         q.recorded_at_client,
-      ).toLocaleString()}`,
+      )}`,
       status: q.status,
       error: q.last_error,
     })),

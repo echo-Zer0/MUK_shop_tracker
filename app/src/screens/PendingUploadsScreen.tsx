@@ -15,6 +15,7 @@ import {
 } from '../services/queue';
 import {bioColors} from '../theme/biomimetic';
 import {QueueItem} from '../types';
+import {formatLocalDateTime12h} from '../utils/time';
 
 export function PendingUploadsScreen() {
   const [items, setItems] = useState<QueueItem[]>([]);
@@ -94,7 +95,7 @@ export function PendingUploadsScreen() {
               </View>
             </View>
             <Text style={styles.meta}>
-              Captured: {new Date(item.recorded_at_client).toLocaleString()} ·{' '}
+              Captured: {formatLocalDateTime12h(item.recorded_at_client)} ·{' '}
               {item.duration_seconds}s · Attempts: {item.attempts}
             </Text>
             {item.last_error ? (

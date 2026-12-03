@@ -392,6 +392,7 @@ def test_flags_gps_duplicate_clock_skew_and_timezone_day_of_week(client, app):
     v1 = r1.get_json()["visit"]
     assert "no_gps" in v1["flags"]
     assert v1["day_of_week"] == expected_dhaka_day
+    assert v1["local_time"] == "12:30:00 AM"
 
     # 2) outside_radius (far from 23.8000, 90.4000)
     r2 = client.post(

@@ -46,7 +46,7 @@ def to_local_dt(iso_str: str, tz_name: str) -> datetime:
     return dt_utc.astimezone(ZoneInfo(tz_name))
 
 
-def format_local(iso_str: str | None, tz_name: str, fmt: str = "%Y-%m-%d %H:%M") -> str:
+def format_local(iso_str: str | None, tz_name: str, fmt: str = "%Y-%m-%d %I:%M %p") -> str:
     """Format a UTC ISO-8601 string in the configured timezone."""
     if not iso_str:
         return ""
@@ -59,8 +59,8 @@ def local_date_str(iso_str: str, tz_name: str) -> str:
 
 
 def local_time_str(iso_str: str, tz_name: str) -> str:
-    """Return HH:MM:SS in the configured timezone."""
-    return to_local_dt(iso_str, tz_name).strftime("%H:%M:%S")
+    """Return 12-hour HH:MM:SS AM/PM in the configured timezone."""
+    return to_local_dt(iso_str, tz_name).strftime("%I:%M:%S %p")
 
 
 def local_day_of_week(iso_str: str, tz_name: str) -> str:
