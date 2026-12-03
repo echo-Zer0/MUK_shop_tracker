@@ -1,0 +1,141 @@
+import React, {useCallback, useEffect, useState} from 'react';
+import {ActivityIndicator, StyleSheet, View} from 'react-native';
+import {NavigationContainer} from '@react-navigation/native';
+import {createNativeStackNavigator} from '@react-navigation/native-stack';
+import {getMeApi} from '../api/auth';
+import {isNetworkError, setOnUnauthorized} from '../api/client';
+import {ForgotPasswordScreen} from '../screens/ForgotPasswordScreen';
+import {HomeScreen} from '../screens/HomeScreen';
+import {LoginScreen} from '../screens/LoginScreen';
+import {PendingUploadsScreen} from '../screens/PendingUploadsScreen';
+import {RecorderScreen} from '../screens/RecorderScreen';
+import {ScannerScreen} from '../screens/ScannerScreen';
+import {processQueue, startQueueListeners} from '../services/queue';
+import {
+  getAuthToken,
+  getSavedEmployee,
+  saveAuthSession,
+} from '../services/secureStore';
+import {Employee, RootStackParamList} from '../types';
+
+const Stack = createNativeStackNavigator<RootStackParamList>();
+
+export function AppNavigator() {
+  const [booting, setBooting] = useState(true);
+  const [employee, setEmployee] = useState<Employee | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+  const handleForceLogin = useCallback(() => {
+    setIsAuthenticated(false);
+    setEmployee(null);
+  }, []);
+
+  useEffect(() => {
+    setOnUnauthorized(handleForceLogin);
+    const stopQueue = startQueueListeners(handleForceLogin);
+
+    (async () => {
+      try {
+        const token = await getAuthToken();
+        if (!token) {
+          setIsAuthenticated(false);
+          return;
+        }
+        const cachedEmployee = await getSavedEmployee();
+        try {
+          const fresh = await getMeApi();
+          await saveAuthSession(token, fresh);
+          setEmployee(fresh);
+          setIsAuthenticated(true);
+          processQueue(true).catch(() => undefined);
+        } catch (err) {
+          if (isNetworkError(err) && cachedEmployee) {
+            setEmployee(cachedEmployee);
+            setIsAuthenticated(true);
+          } else {
+            setIsAuthenticated(false);
+          }
+        }
+      } finally {
+        setBooting(false);
+      }
+    })();
+
+    return () => {
+      setOnUnauthorized(null);
+      stopQueue();
+    };
+  }, [handleForceLogin]);
+
+  if (booting) {
+    return (
+      <View style={styles.bootCenter}>
+        <ActivityIndicator size="large" color="#175cd3" />
+      </View>
+    );
+  }
+
+  return (
+    <NavigationContainer>
+      <Stack.Navigator>
+        {isAuthenticated ? (
+          <>
+            <Stack.Screen name="Home" options={{title: 'Shop Visit Tracker'}}>
+              {props => (
+                <HomeScreen
+                  {...props}
+                  employee={employee}
+                  onLogout={handleForceLogin}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen
+              name="Scanner"
+              component={ScannerScreen}
+              options={{title: 'Scan Shop QR'}}
+            />
+            <Stack.Screen
+              name="Recorder"
+              component={RecorderScreen}
+              options={{title: 'Record Visit'}}
+            />
+            <Stack.Screen
+              name="PendingUploads"
+              component={PendingUploadsScreen}
+              options={{title: 'Pending Uploads'}}
+            />
+          </>
+        ) : (
+          <>
+            <Stack.Screen name="Login" options={{headerShown: false}}>
+              {props => (
+                <LoginScreen
+                  {...props}
+                  onLoginSuccess={emp => {
+                    setEmployee(emp);
+                    setIsAuthenticated(true);
+                    processQueue(true).catch(() => undefined);
+                  }}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen
+              name="ForgotPassword"
+              component={ForgotPasswordScreen}
+              options={{title: 'Forgot Password'}}
+            />
+          </>
+        )}
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+  bootCenter: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#f4f6f9',
+  },
+});
