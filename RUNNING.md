@@ -12,7 +12,7 @@ Install:
 1. **Python 3.11+** (tick "Add to PATH")
 2. **Node.js 18 or 20 LTS**
 3. **JDK 17** (e.g. Temurin 17)
-4. **Android Studio** (it installs the Android SDK and `adb`). In SDK Manager, install an Android SDK Platform (e.g. API 34) and **Platform-Tools**.
+4. **Android Studio** (it installs the Android SDK and `adb`). In SDK Manager, install **Android SDK Platform 35** (and 34) and **Platform-Tools**.
 5. Set environment variables (Windows):
    - `ANDROID_HOME` = `C:\Users\<you>\AppData\Local\Android\Sdk`
    - Add to `Path`: `%ANDROID_HOME%\platform-tools`
