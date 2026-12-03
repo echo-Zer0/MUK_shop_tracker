@@ -1,0 +1,53 @@
+# Storage & local data
+storage/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+
+# Environment & secrets
+.env
+*.env.local
+.env.*.local
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node / React Native
+node_modules/
+app/node_modules/
+.metro-health-check*
+
+# Android build outputs
+app/android/build/
+app/android/app/build/
+app/android/.gradle/
+app/android/local.properties
+app/android/.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.keystore
+!app/android/app/debug.keystore
+*.jks
+
+# iOS build outputs
+app/ios/build/
+app/ios/Pods/
+*.ipa
+*.xcarchive
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

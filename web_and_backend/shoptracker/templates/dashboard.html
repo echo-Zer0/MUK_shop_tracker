@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Shop Visit Tracker{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+<p class="muted">Signed in as {{ admin.email }}{% if admin.is_primary %} (Primary Admin){% endif %}</p>
+{% if admin.is_primary and pending_admin_count > 0 %}
+<div class="flash flash-info">
+  Pending admin requests: <strong>{{ pending_admin_count }}</strong>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Admin Register - Shop Visit Tracker{% endblock %}
+{% block content %}
+<section class="card auth-card">
+  <h1>{% if not has_any_admin %}Create Primary Admin{% else %}Request Admin Access{% endif %}</h1>
+  {% if has_any_admin %}
+  <p class="muted">An admin already exists. New sign-ups require approval from the primary admin.</p>
+  {% else %}
+  <p class="muted">No admin exists yet. The first account becomes the primary admin.</p>
+  {% endif %}
+  <form method="post" action="{{ url_for('admin.register') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" required autocomplete="email">
+
+    <label for="password">Password (min 8 chars)</label>
+    <input id="password" name="password" type="password" minlength="8" required autocomplete="new-password">
+
+    <label for="confirm_password">Confirm Password</label>
+    <input id="confirm_password" name="confirm_password" type="password" minlength="8" required autocomplete="new-password">
+
+    <button type="submit" class="btn btn-primary">Submit</button>
+  </form>
+  <p class="muted"><a href="{{ url_for('admin.login') }}">Back to login</a></p>
+</section>
+{% endblock %}
