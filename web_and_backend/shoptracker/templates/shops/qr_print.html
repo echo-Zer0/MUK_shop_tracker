@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Print All QR Codes - Shop Visit Tracker{% endblock %}
+{% block content %}
+<div class="no-print actions-row" style="justify-content: space-between; margin-bottom: 1rem;">
+  <h1 style="margin: 0;">Active Shop QR Codes ({{ shops|length }})</h1>
+  <div class="actions-row">
+    <button type="button" class="btn btn-primary" style="margin-top:0;" onclick="window.print()">Print A4</button>
+    <a class="btn" href="{{ url_for('admin.shops_list') }}">Back to Shops</a>
+  </div>
+</div>
+
+<style>
+  .qr-print-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12mm 8mm;
+  }
+  .qr-print-item {
+    border: 1px solid #d8dee6;
+    background: #fff;
+    padding: 6mm;
+    text-align: center;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .qr-print-item img {
+    width: 100%;
+    max-width: 52mm;
+    height: auto;
+  }
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+</style>
+
+<div class="qr-print-grid">
+  {% for shop in shops %}
+  <div class="qr-print-item">
+    <img src="{{ url_for('admin.shop_qr_png', shop_id=shop.id) }}" alt="{{ shop.shop_name }}">
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

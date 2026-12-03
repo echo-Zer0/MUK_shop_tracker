@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}Visits - Shop Visit Tracker{% endblock %}
+{% block content %}
+<h1>Visits ({{ pagination.total }})</h1>
+
+<section class="card">
+  <form method="get" action="{{ url_for('admin.visits_list') }}" class="filter-grid">
+    <div>
+      <label for="shop_id">Shop</label>
+      <select id="shop_id" name="shop_id">
+        <option value="">All shops</option>
+        {% for s in shops %}
+        <option value="{{ s.id }}" {% if filters.shop_id == s.id %}selected{% endif %}>{{ s.shop_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="employee_id">Employee</label>
+      <select id="employee_id" name="employee_id">
+        <option value="">All employees</option>
+        {% for e in employees %}
+        <option value="{{ e.id }}" {% if filters.employee_id == e.id %}selected{% endif %}>{{ e.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="date_from">Date From</label>
+      <input id="date_from" name="date_from" type="date" value="{{ filters.date_from }}">
+    </div>
+    <div>
+      <label for="date_to">Date To</label>
+      <input id="date_to" name="date_to" type="date" value="{{ filters.date_to }}">
+    </div>
+    <div>
+      <label for="day_of_week">Day of Week</label>
+      <select id="day_of_week" name="day_of_week">
+        <option value="">All days</option>
+        {% for d in days %}
+        <option value="{{ d }}" {% if filters.day_of_week == d %}selected{% endif %}>{{ d }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="actions-row">
+      <button type="submit" class="btn btn-primary" style="margin-top:0;">Filter</button>
+      <a class="btn" href="{{ url_for('admin.visits_list') }}">Reset</a>
+    </div>
+  </form>
+</section>
+
+<section class="card" style="overflow-x: auto;">
+  <table>
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Day</th>
+        <th>Time</th>
+        <th>Employee</th>
+        <th>Shop</th>
+        <th>Manager</th>
+        <th>GPS</th>
+        <th>Flags</th>
+        <th>Audio ({{ app_timezone }})</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for v in visits %}
+      <tr>
+        <td>{{ local_date(v.visit_time) }}</td>
+        <td>{{ v.day_of_week }}</td>
+        <td>{{ local_time(v.visit_time) }}</td>
+        <td>{{ v.employee.name }}</td>
+        <td>
+          <a href="{{ url_for('admin.shop_detail', shop_id=v.shop.id) }}">{{ v.shop.shop_name }}</a><br>
+          <span class="muted">{{ v.shop.location }}</span>
+        </td>
+        <td>
+          {{ v.shop.manager_name or "-" }}
+          {% if v.shop.manager_phone %}<br>{{ v.shop.manager_phone }}{% endif %}
+          {% if v.shop.manager_details %}<br><span class="muted">{{ v.shop.manager_details }}</span>{% endif %}
+        </td>
+        <td>
+          {% if v.gps_lat is not none and v.gps_lng is not none %}
+            <a href="https://maps.google.com/?q={{ v.gps_lat }},{{ v.gps_lng }}" target="_blank" rel="noopener">Map</a>
+            {% if v.gps_distance_m is not none %}
+              <br><span class="muted">{{ "%.0f"|format(v.gps_distance_m) }} m</span>
+            {% endif %}
+          {% else %}
+            <span class="muted">None</span>
+          {% endif %}
+        </td>
+        <td>
+          {% for f in v.flag_list %}
+            <span class="badge badge-warn">{{ f }}</span>
+          {% else %}
+            <span class="badge badge-ok">clean</span>
+          {% endfor %}
+        </td>
+        <td>
+          {% if v.audio_filename %}
+            <audio controls preload="none" src="{{ url_for('admin.serve_recording', filename=v.audio_filename) }}"></audio>
+            <div class="muted">{{ v.duration_seconds }}s</div>
+          {% elif v.audio_deleted_at %}
+            <span class="muted">Recording expired</span>
+          {% else %}
+            <span class="muted">No audio ({{ v.duration_seconds }}s)</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="9" class="muted">No visits match the selected filters.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if pagination.pages > 1 %}
+  <div class="actions-row" style="margin-top: 1rem;">
+    {% if pagination.has_prev %}
+    <a class="btn btn-sm" href="{{ url_for('admin.visits_list', page=pagination.prev_num, shop_id=filters.shop_id, employee_id=filters.employee_id, date_from=filters.date_from, date_to=filters.date_to, day_of_week=filters.day_of_week) }}">Previous</a>
+    {% endif %}
+    <span class="muted">Page {{ pagination.page }} of {{ pagination.pages }}</span>
+    {% if pagination.has_next %}
+    <a class="btn btn-sm" href="{{ url_for('admin.visits_list', page=pagination.next_num, shop_id=filters.shop_id, employee_id=filters.employee_id, date_from=filters.date_from, date_to=filters.date_to, day_of_week=filters.day_of_week) }}">Next</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

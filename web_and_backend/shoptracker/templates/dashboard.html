@@ -2,10 +2,70 @@
 {% block title %}Dashboard - Shop Visit Tracker{% endblock %}
 {% block content %}
 <h1>Dashboard</h1>
-<p class="muted">Signed in as {{ admin.email }}{% if admin.is_primary %} (Primary Admin){% endif %}</p>
+<p class="muted">
+  Signed in as {{ admin.email }}{% if admin.is_primary %} (Primary Admin){% endif %} · Timezone: {{ app_timezone }}
+</p>
+
 {% if admin.is_primary and pending_admin_count > 0 %}
 <div class="flash flash-info">
-  Pending admin requests: <strong>{{ pending_admin_count }}</strong>
+  <strong>Pending admin requests: {{ pending_admin_count }}</strong>
+  — <a href="{{ url_for('admin.admins_list') }}">Review admin requests</a>
 </div>
 {% endif %}
+
+{% if pending_resets_count > 0 %}
+<div class="flash flash-info">
+  <strong>Pending employee password resets: {{ pending_resets_count }}</strong>
+  — <a href="{{ url_for('admin.password_resets_list') }}">Review reset queue</a>
+</div>
+{% endif %}
+
+<div class="grid-cards">
+  <div class="card">
+    <div class="muted">Visits Today</div>
+    <div class="stat-value">{{ visits_today }}</div>
+  </div>
+  <div class="card">
+    <div class="muted">Visits This Week (Mon–Sun)</div>
+    <div class="stat-value">{{ visits_week }}</div>
+  </div>
+  <div class="card">
+    <div class="muted">Active Employees</div>
+    <div class="stat-value">{{ active_employees }}</div>
+  </div>
+  <div class="card">
+    <div class="muted">Flagged Visits This Week</div>
+    <div class="stat-value">{{ flagged_week }}</div>
+  </div>
+</div>
+
+<section class="card">
+  <h2>Shops Not Visited This Week ({{ missed_shops|length }})</h2>
+  {% if missed_shops %}
+  <table>
+    <thead>
+      <tr>
+        <th>Shop</th>
+        <th>Location</th>
+        <th>Manager</th>
+        <th>Phone</th>
+        <th>Details</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for shop in missed_shops %}
+      <tr>
+        <td><a href="{{ url_for('admin.shop_detail', shop_id=shop.id) }}">{{ shop.shop_name }}</a></td>
+        <td>{{ shop.location }}</td>
+        <td>{{ shop.manager_name or "-" }}</td>
+        <td>{{ shop.manager_phone or "-" }}</td>
+        <td>{{ shop.manager_details or "-" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">All active shops have been visited this week.</p>
+  {% endif %}
+</section>
 {% endblock %}

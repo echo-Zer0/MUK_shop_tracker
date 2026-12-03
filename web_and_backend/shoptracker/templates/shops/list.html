@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Shops - Shop Visit Tracker{% endblock %}
+{% block content %}
+<div class="actions-row" style="justify-content: space-between; margin-bottom: 1rem;">
+  <h1 style="margin: 0;">Shops ({{ shops|length }})</h1>
+  <div class="actions-row">
+    <a class="btn" href="{{ url_for('admin.shops_import_json') }}">Import JSON</a>
+    <a class="btn" href="{{ url_for('admin.shops_qr_print') }}">Print All QR (A4)</a>
+  </div>
+</div>
+
+<section class="card">
+  <h2>Create Shop</h2>
+  <form method="post" action="{{ url_for('admin.shops_list') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="filter-grid">
+      <div>
+        <label for="shop_name">Shop Name *</label>
+        <input id="shop_name" name="shop_name" type="text" required>
+      </div>
+      <div>
+        <label for="location">Location *</label>
+        <input id="location" name="location" type="text" required>
+      </div>
+      <div>
+        <label for="manager_name">Manager Name</label>
+        <input id="manager_name" name="manager_name" type="text">
+      </div>
+      <div>
+        <label for="manager_phone">Manager Phone</label>
+        <input id="manager_phone" name="manager_phone" type="text">
+      </div>
+      <div>
+        <label for="lat">Latitude</label>
+        <input id="lat" name="lat" type="text" placeholder="23.8069">
+      </div>
+      <div>
+        <label for="lng">Longitude</label>
+        <input id="lng" name="lng" type="text" placeholder="90.3687">
+      </div>
+      <div>
+        <label for="radius_m">Radius (m)</label>
+        <input id="radius_m" name="radius_m" type="number" min="1" placeholder="150">
+      </div>
+    </div>
+    <label for="manager_details">Manager Details</label>
+    <input id="manager_details" name="manager_details" type="text">
+    <button type="submit" class="btn btn-primary">Add Shop</button>
+  </form>
+</section>
+
+<section class="card">
+  <table>
+    <thead>
+      <tr>
+        <th>Shop</th>
+        <th>Location</th>
+        <th>Manager</th>
+        <th>GPS</th>
+        <th>Status</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for s in shops %}
+      <tr>
+        <td><a href="{{ url_for('admin.shop_detail', shop_id=s.id) }}">{{ s.shop_name }}</a></td>
+        <td>{{ s.location }}</td>
+        <td>
+          {{ s.manager_name or "-" }}
+          {% if s.manager_phone %}<br><span class="muted">{{ s.manager_phone }}</span>{% endif %}
+        </td>
+        <td>
+          {% if s.lat is not none and s.lng is not none %}
+            {{ "%.4f"|format(s.lat) }}, {{ "%.4f"|format(s.lng) }}
+            ({{ s.radius_m or config.GPS_RADIUS_DEFAULT_M }}m)
+          {% else %}
+            <span class="muted">Not set</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if s.is_active %}
+            <span class="badge badge-ok">Active</span>
+          {% else %}
+            <span class="badge badge-danger">Inactive</span>
+          {% endif %}
+        </td>
+        <td>
+          <div class="actions-row">
+            <a class="btn btn-sm" href="{{ url_for('admin.shop_detail', shop_id=s.id) }}">Details / QR</a>
+            <form method="post" action="{{ url_for('admin.shop_toggle', shop_id=s.id) }}" class="inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm">{{ "Deactivate" if s.is_active else "Activate" }}</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

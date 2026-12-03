@@ -1,19 +1,95 @@
-"""Admin web portal routes (Phase 1: authentication and base shell)."""
+"""Admin web portal routes for auth, dashboard, shops, employees, visits, and approvals."""
 
 from __future__ import annotations
 
-from flask import flash, g, redirect, render_template, request, session, url_for
-from werkzeug.security import check_password_hash
+import secrets
+from io import BytesIO
+from pathlib import Path
+
+from flask import (
+    abort,
+    current_app,
+    flash,
+    g,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    send_from_directory,
+    session,
+    url_for,
+)
+from sqlalchemy import case
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from shoptracker.admin import admin_bp
 from shoptracker.extensions import db, limiter
-from shoptracker.models import Admin
+from shoptracker.models import Admin, Employee, PasswordResetRequest, Shop, Visit
 from shoptracker.services.admins import (
     create_admin_account,
     get_current_admin,
     normalize_email,
     require_admin,
+    require_primary_admin,
 )
+from shoptracker.services.geo import is_valid_lat_lng
+from shoptracker.services.imports import (
+    ImportErrorDetail,
+    confirm_shop_import,
+    preview_shop_import,
+)
+from shoptracker.services.qr import render_shop_qr_png
+from shoptracker.services.timeutil import (
+    day_bounds_utc,
+    local_date_range_to_utc,
+    parse_utc_iso,
+    utc_now,
+    utc_now_iso,
+    week_bounds_utc,
+)
+
+
+def _parse_shop_form(form) -> tuple[dict | None, str | None]:
+    shop_name = (form.get("shop_name") or "").strip()
+    location = (form.get("location") or "").strip()
+    if not shop_name or not location:
+        return None, "Shop name and location are required."
+
+    raw_lat = (form.get("lat") or "").strip()
+    raw_lng = (form.get("lng") or "").strip()
+    lat: float | None = None
+    lng: float | None = None
+    if raw_lat or raw_lng:
+        if not (raw_lat and raw_lng):
+            return None, "Provide both latitude and longitude, or leave both empty."
+        try:
+            lat = float(raw_lat)
+            lng = float(raw_lng)
+        except ValueError:
+            return None, "Latitude and longitude must be valid numbers."
+        if not is_valid_lat_lng(lat, lng):
+            return None, "Latitude or longitude is out of bounds."
+
+    raw_radius = (form.get("radius_m") or "").strip()
+    radius_m: int | None = None
+    if raw_radius:
+        try:
+            radius_m = int(raw_radius)
+        except ValueError:
+            return None, "Radius must be a whole number of meters."
+        if radius_m <= 0 or radius_m > 50000:
+            return None, "Radius must be between 1 and 50000 meters."
+
+    return {
+        "shop_name": shop_name[:255],
+        "location": location[:255],
+        "manager_name": (form.get("manager_name") or "").strip()[:255] or None,
+        "manager_phone": (form.get("manager_phone") or "").strip()[:64] or None,
+        "manager_details": (form.get("manager_details") or "").strip() or None,
+        "lat": lat,
+        "lng": lng,
+        "radius_m": radius_m,
+    }, None
 
 
 @admin_bp.route("/register", methods=["GET", "POST"])
@@ -47,7 +123,6 @@ def register():
             flash("Primary admin account created and signed in.", "success")
             return redirect(url_for("admin.dashboard"))
 
-        # Generic confirmation for all subsequent registrations and duplicate emails
         flash("Request submitted. Wait for the primary admin's approval.", "info")
         return redirect(url_for("admin.login"))
 
@@ -89,15 +164,538 @@ def logout():
     return redirect(url_for("admin.login"))
 
 
+def get_missed_shops_for_week(tz_name: str) -> list[Shop]:
+    """Return active shops with zero visits during the current Mon-Sun week in tz_name."""
+    week_start, week_end = week_bounds_utc(tz_name)
+    visited_shop_ids = (
+        db.session.query(Visit.shop_id)
+        .filter(Visit.visit_time >= week_start, Visit.visit_time < week_end)
+        .distinct()
+    )
+    return (
+        Shop.query.filter(Shop.is_active == 1, ~Shop.id.in_(visited_shop_ids))
+        .order_by(Shop.shop_name.asc())
+        .all()
+    )
+
+
 @admin_bp.get("/")
 @require_admin
 def dashboard():
-    """Admin dashboard."""
+    """Admin dashboard with weekly metrics and shops not visited this week."""
+    tz_name = current_app.config["TIMEZONE"]
+    today_start, today_end = day_bounds_utc(tz_name)
+    week_start, week_end = week_bounds_utc(tz_name)
+
+    visits_today = Visit.query.filter(
+        Visit.visit_time >= today_start, Visit.visit_time < today_end
+    ).count()
+    visits_week = Visit.query.filter(
+        Visit.visit_time >= week_start, Visit.visit_time < week_end
+    ).count()
+    active_employees = Employee.query.filter_by(is_active=1).count()
+    flagged_week = Visit.query.filter(
+        Visit.visit_time >= week_start,
+        Visit.visit_time < week_end,
+        Visit.flags != "",
+    ).count()
+    missed_shops = get_missed_shops_for_week(tz_name)
+
     pending_admin_count = 0
     if g.current_admin.is_primary:
         pending_admin_count = Admin.query.filter_by(status="pending").count()
+
+    pending_resets_count = PasswordResetRequest.query.filter_by(status="pending").count()
+
     return render_template(
         "dashboard.html",
         admin=g.current_admin,
+        visits_today=visits_today,
+        visits_week=visits_week,
+        active_employees=active_employees,
+        flagged_week=flagged_week,
+        missed_shops=missed_shops,
         pending_admin_count=pending_admin_count,
+        pending_resets_count=pending_resets_count,
     )
+
+
+@admin_bp.get("/admins")
+@require_primary_admin
+def admins_list():
+    """Primary-admin-only list of all admin accounts and pending requests."""
+    status_order = case(
+        (Admin.status == "pending", 0),
+        (Admin.status == "approved", 1),
+        else_=2,
+    )
+    admins = Admin.query.order_by(status_order, Admin.is_primary.desc(), Admin.created_at.desc()).all()
+    return render_template("admins.html", admins=admins)
+
+
+@admin_bp.post("/admins/<int:admin_id>/approve")
+@require_primary_admin
+def admin_approve(admin_id: int):
+    """Approve a pending admin request (primary admin only)."""
+    target = db.session.get(Admin, admin_id)
+    if target is None:
+        abort(404)
+    if target.is_primary:
+        flash("Primary admin is already approved.", "info")
+        return redirect(url_for("admin.admins_list"))
+
+    target.status = "approved"
+    target.approved_at = utc_now_iso()
+    target.approved_by = g.current_admin.id
+    db.session.commit()
+    flash(f"Approved admin {target.email}.", "success")
+    return redirect(url_for("admin.admins_list"))
+
+
+@admin_bp.post("/admins/<int:admin_id>/reject")
+@require_primary_admin
+def admin_reject(admin_id: int):
+    """Reject a pending admin request; primary admin cannot be rejected."""
+    target = db.session.get(Admin, admin_id)
+    if target is None:
+        abort(404)
+    if target.is_primary:
+        flash("The primary admin cannot be rejected.", "error")
+        return redirect(url_for("admin.admins_list")), 400
+
+    target.status = "rejected"
+    db.session.commit()
+    flash(f"Rejected admin {target.email}.", "info")
+    return redirect(url_for("admin.admins_list"))
+
+
+@admin_bp.post("/admins/<int:admin_id>/toggle")
+@require_primary_admin
+def admin_toggle(admin_id: int):
+    """Activate or deactivate a non-primary admin."""
+    target = db.session.get(Admin, admin_id)
+    if target is None:
+        abort(404)
+    if target.is_primary:
+        flash("The primary admin cannot be deactivated.", "error")
+        return redirect(url_for("admin.admins_list")), 400
+
+    target.is_active = 0 if target.is_active else 1
+    db.session.commit()
+    state = "activated" if target.is_active else "deactivated"
+    flash(f"Admin {target.email} {state}.", "success")
+    return redirect(url_for("admin.admins_list"))
+
+
+@admin_bp.route("/shops", methods=["GET", "POST"])
+@require_admin
+def shops_list():
+    """List shops or create a new shop."""
+    if request.method == "POST":
+        parsed, err = _parse_shop_form(request.form)
+        if err:
+            flash(err, "error")
+            shops = Shop.query.order_by(Shop.is_active.desc(), Shop.shop_name.asc()).all()
+            return render_template("shops/list.html", shops=shops), 400
+
+        shop = Shop(
+            **parsed,
+            qr_token=secrets.token_urlsafe(16),
+            is_active=1,
+            created_at=utc_now_iso(),
+        )
+        db.session.add(shop)
+        db.session.commit()
+        flash(f"Created shop '{shop.shop_name}'.", "success")
+        return redirect(url_for("admin.shop_detail", shop_id=shop.id))
+
+    shops = Shop.query.order_by(Shop.is_active.desc(), Shop.shop_name.asc()).all()
+    return render_template("shops/list.html", shops=shops)
+
+
+@admin_bp.get("/shops/qr-print")
+@require_admin
+def shops_qr_print():
+    """Printable A4 grid of QR codes for all active shops."""
+    shops = Shop.query.filter_by(is_active=1).order_by(Shop.shop_name.asc()).all()
+    return render_template("shops/qr_print.html", shops=shops)
+
+
+@admin_bp.route("/shops/import-json", methods=["GET", "POST"])
+@require_admin
+def shops_import_json():
+    """Step 1 of atomic bulk JSON shop import: validate and preview."""
+    preview = None
+    raw_json = ""
+
+    if request.method == "POST":
+        uploaded = request.files.get("json_file")
+        if uploaded and uploaded.filename:
+            raw_json = uploaded.read().decode("utf-8", errors="replace")
+        else:
+            raw_json = request.form.get("json_text", "")
+
+        try:
+            preview = preview_shop_import(raw_json, g.current_admin.id)
+        except ImportErrorDetail as err:
+            flash(str(err), "error")
+            return render_template(
+                "shops/import_json.html", preview=None, raw_json=raw_json
+            ), 400
+
+    return render_template("shops/import_json.html", preview=preview, raw_json=raw_json)
+
+
+@admin_bp.post("/shops/import-json/confirm")
+@require_admin
+def shops_import_confirm():
+    """Step 2 of atomic bulk JSON shop import: insert all validated rows."""
+    import_id = (request.form.get("import_id") or "").strip()
+    if not import_id:
+        flash("Missing import preview ID.", "error")
+        return redirect(url_for("admin.shops_import_json"))
+
+    try:
+        inserted = confirm_shop_import(import_id, g.current_admin.id)
+    except ImportErrorDetail as err:
+        flash(str(err), "error")
+        return redirect(url_for("admin.shops_import_json")), 400
+
+    flash(f"Successfully imported {inserted} shop(s).", "success")
+    return redirect(url_for("admin.shops_list"))
+
+
+@admin_bp.route("/shops/<int:shop_id>", methods=["GET", "POST"])
+@require_admin
+def shop_detail(shop_id: int):
+    """Shop detail, edit form, QR preview, and recent visits."""
+    shop = db.session.get(Shop, shop_id)
+    if shop is None:
+        abort(404)
+
+    if request.method == "POST":
+        parsed, err = _parse_shop_form(request.form)
+        if err:
+            flash(err, "error")
+            recent_visits = (
+                Visit.query.filter_by(shop_id=shop.id)
+                .order_by(Visit.visit_time.desc())
+                .limit(20)
+                .all()
+            )
+            return render_template("shops/detail.html", shop=shop, recent_visits=recent_visits), 400
+
+        for key, value in parsed.items():
+            setattr(shop, key, value)
+        db.session.commit()
+        flash("Shop details updated.", "success")
+        return redirect(url_for("admin.shop_detail", shop_id=shop.id))
+
+    recent_visits = (
+        Visit.query.filter_by(shop_id=shop.id)
+        .order_by(Visit.visit_time.desc())
+        .limit(20)
+        .all()
+    )
+    return render_template("shops/detail.html", shop=shop, recent_visits=recent_visits)
+
+
+@admin_bp.post("/shops/<int:shop_id>/toggle")
+@require_admin
+def shop_toggle(shop_id: int):
+    """Activate or deactivate a shop."""
+    shop = db.session.get(Shop, shop_id)
+    if shop is None:
+        abort(404)
+    shop.is_active = 0 if shop.is_active else 1
+    db.session.commit()
+    state = "activated" if shop.is_active else "deactivated"
+    flash(f"Shop '{shop.shop_name}' {state}.", "success")
+    return redirect(request.referrer or url_for("admin.shops_list"))
+
+
+@admin_bp.post("/shops/<int:shop_id>/regenerate-qr")
+@require_admin
+def shop_regenerate_qr(shop_id: int):
+    """Regenerate a shop's qr_token after confirmation, invalidating the old QR immediately."""
+    shop = db.session.get(Shop, shop_id)
+    if shop is None:
+        abort(404)
+    if request.form.get("confirm_regenerate") != "yes":
+        flash("Please confirm QR regeneration before proceeding.", "error")
+        return redirect(url_for("admin.shop_detail", shop_id=shop.id)), 400
+
+    shop.qr_token = secrets.token_urlsafe(16)
+    db.session.commit()
+    flash("QR token regenerated. The previous QR code is now invalid.", "success")
+    return redirect(url_for("admin.shop_detail", shop_id=shop.id))
+
+
+@admin_bp.get("/shops/<int:shop_id>/qr")
+@require_admin
+def shop_qr_png(shop_id: int):
+    """Return QR PNG with shop name printed below."""
+    shop = db.session.get(Shop, shop_id)
+    if shop is None:
+        abort(404)
+    png_bytes = render_shop_qr_png(shop.qr_token, shop.shop_name, shop.location)
+    return send_file(BytesIO(png_bytes), mimetype="image/png")
+
+
+@admin_bp.route("/employees", methods=["GET", "POST"])
+@require_admin
+def employees_list():
+    """List employees or create a new employee."""
+    if request.method == "POST":
+        name = (request.form.get("name") or "").strip()
+        email = normalize_email(request.form.get("email") or "")
+        phone = (request.form.get("phone") or "").strip()[:64] or None
+        password = request.form.get("password") or ""
+        extra_info = (request.form.get("extra_info") or "").strip() or None
+
+        if not name or "@" not in email:
+            flash("Valid name and email are required.", "error")
+            employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
+            return render_template("employees/list.html", employees=employees), 400
+        if len(password) < 8:
+            flash("Initial password must be at least 8 characters.", "error")
+            employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
+            return render_template("employees/list.html", employees=employees), 400
+        if Employee.query.filter_by(email=email).first() is not None:
+            flash("An employee with that email already exists.", "error")
+            employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
+            return render_template("employees/list.html", employees=employees), 400
+
+        emp = Employee(
+            name=name[:255],
+            email=email[:255],
+            phone=phone,
+            password_hash=generate_password_hash(password),
+            extra_info=extra_info,
+            is_active=1,
+            token_version=0,
+            created_at=utc_now_iso(),
+        )
+        db.session.add(emp)
+        db.session.commit()
+        flash(f"Created employee '{emp.name}'.", "success")
+        return redirect(url_for("admin.employees_list"))
+
+    employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
+    return render_template("employees/list.html", employees=employees)
+
+
+@admin_bp.post("/employees/<int:emp_id>")
+@require_admin
+def employee_edit(emp_id: int):
+    """Update an employee's profile fields."""
+    emp = db.session.get(Employee, emp_id)
+    if emp is None:
+        abort(404)
+
+    name = (request.form.get("name") or "").strip()
+    email = normalize_email(request.form.get("email") or "")
+    phone = (request.form.get("phone") or "").strip()[:64] or None
+    extra_info = (request.form.get("extra_info") or "").strip() or None
+
+    if not name or "@" not in email:
+        flash("Valid name and email are required.", "error")
+        return redirect(url_for("admin.employees_list"))
+
+    duplicate = Employee.query.filter(Employee.email == email, Employee.id != emp.id).first()
+    if duplicate is not None:
+        flash("Another employee already uses that email.", "error")
+        return redirect(url_for("admin.employees_list"))
+
+    emp.name = name[:255]
+    emp.email = email[:255]
+    emp.phone = phone
+    emp.extra_info = extra_info
+    db.session.commit()
+    flash(f"Updated employee '{emp.name}'.", "success")
+    return redirect(url_for("admin.employees_list"))
+
+
+@admin_bp.post("/employees/<int:emp_id>/toggle")
+@require_admin
+def employee_toggle(emp_id: int):
+    """Activate or deactivate an employee."""
+    emp = db.session.get(Employee, emp_id)
+    if emp is None:
+        abort(404)
+    emp.is_active = 0 if emp.is_active else 1
+    db.session.commit()
+    state = "activated" if emp.is_active else "deactivated"
+    flash(f"Employee '{emp.name}' {state}.", "success")
+    return redirect(url_for("admin.employees_list"))
+
+
+@admin_bp.post("/employees/<int:emp_id>/reset-password")
+@require_admin
+def employee_reset_password(emp_id: int):
+    """Manually reset an employee password and invalidate existing tokens."""
+    emp = db.session.get(Employee, emp_id)
+    if emp is None:
+        abort(404)
+    new_password = request.form.get("new_password") or ""
+    if len(new_password) < 8:
+        flash("Password must be at least 8 characters.", "error")
+        return redirect(url_for("admin.employees_list"))
+
+    emp.password_hash = generate_password_hash(new_password)
+    emp.token_version += 1
+    db.session.commit()
+    flash(f"Password reset for '{emp.name}'. Existing mobile sessions invalidated.", "success")
+    return redirect(url_for("admin.employees_list"))
+
+
+@admin_bp.get("/password-resets")
+@require_admin
+def password_resets_list():
+    """List employee password reset requests with pending requests first."""
+    status_order = case((PasswordResetRequest.status == "pending", 0), else_=1)
+    requests_q = (
+        PasswordResetRequest.query.order_by(
+            status_order, PasswordResetRequest.requested_at.desc()
+        ).all()
+    )
+    now = utc_now()
+    rows = []
+    for req in requests_q:
+        is_expired = req.status != "used" and now > parse_utc_iso(req.expires_at)
+        display_status = "expired" if is_expired else req.status
+        rows.append({"req": req, "display_status": display_status})
+    return render_template("password_resets.html", rows=rows)
+
+
+@admin_bp.post("/password-resets/<int:req_id>/approve")
+@require_admin
+def password_reset_approve(req_id: int):
+    """Approve an unexpired pending password reset request."""
+    req = db.session.get(PasswordResetRequest, req_id)
+    if req is None:
+        abort(404)
+    if req.status != "pending":
+        flash("Only pending requests can be approved.", "error")
+        return redirect(url_for("admin.password_resets_list"))
+    if utc_now() > parse_utc_iso(req.expires_at):
+        flash("This reset request has already expired.", "error")
+        return redirect(url_for("admin.password_resets_list"))
+
+    req.status = "approved"
+    req.reviewed_at = utc_now_iso()
+    db.session.commit()
+    flash(f"Approved password reset for {req.employee.name}.", "success")
+    return redirect(url_for("admin.password_resets_list"))
+
+
+@admin_bp.post("/password-resets/<int:req_id>/reject")
+@require_admin
+def password_reset_reject(req_id: int):
+    """Reject a pending password reset request."""
+    req = db.session.get(PasswordResetRequest, req_id)
+    if req is None:
+        abort(404)
+    if req.status != "pending":
+        flash("Only pending requests can be rejected.", "error")
+        return redirect(url_for("admin.password_resets_list"))
+
+    req.status = "rejected"
+    req.reviewed_at = utc_now_iso()
+    db.session.commit()
+    flash(f"Rejected password reset for {req.employee.name}.", "info")
+    return redirect(url_for("admin.password_resets_list"))
+
+
+@admin_bp.get("/visits")
+@require_admin
+def visits_list():
+    """Filterable, paginated visit log (50 per page)."""
+    tz_name = current_app.config["TIMEZONE"]
+    shop_id = request.args.get("shop_id", type=int)
+    employee_id = request.args.get("employee_id", type=int)
+    date_from = (request.args.get("date_from") or "").strip()
+    date_to = (request.args.get("date_to") or "").strip()
+    day_of_week = (request.args.get("day_of_week") or "").strip()
+    page = max(1, request.args.get("page", 1, type=int))
+
+    query = Visit.query
+    if shop_id:
+        query = query.filter(Visit.shop_id == shop_id)
+    if employee_id:
+        query = query.filter(Visit.employee_id == employee_id)
+    if day_of_week:
+        query = query.filter(Visit.day_of_week == day_of_week)
+
+    if date_from or date_to:
+        try:
+            start_utc, end_utc = local_date_range_to_utc(
+                date_from or None, date_to or None, tz_name
+            )
+            if start_utc:
+                query = query.filter(Visit.visit_time >= start_utc)
+            if end_utc:
+                query = query.filter(Visit.visit_time < end_utc)
+        except ValueError:
+            flash("Invalid date filter format; expected YYYY-MM-DD.", "error")
+
+    pagination = query.order_by(Visit.visit_time.desc(), Visit.id.desc()).paginate(
+        page=page, per_page=50, error_out=False
+    )
+    shops = Shop.query.order_by(Shop.shop_name.asc()).all()
+    employees = Employee.query.order_by(Employee.name.asc()).all()
+    days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+    return render_template(
+        "visits.html",
+        pagination=pagination,
+        visits=pagination.items,
+        shops=shops,
+        employees=employees,
+        days=days,
+        filters={
+            "shop_id": shop_id,
+            "employee_id": employee_id,
+            "date_from": date_from,
+            "date_to": date_to,
+            "day_of_week": day_of_week,
+        },
+    )
+
+
+@admin_bp.get("/recordings/<path:filename>")
+@require_admin
+def serve_recording(filename: str):
+    """Serve visit audio files exclusively to logged-in admins."""
+    safe_name = Path(filename).name
+    if safe_name != filename or "/" in filename or "\\" in filename:
+        abort(404)
+    recordings_dir = Path(current_app.config["RECORDINGS_DIR"])
+    return send_from_directory(recordings_dir, safe_name, mimetype="audio/mp4")
+
+
+@admin_bp.route("/settings", methods=["GET", "POST"])
+@require_admin
+def settings():
+    """Allow the logged-in admin to change their own password."""
+    if request.method == "POST":
+        current_pw = request.form.get("current_password") or ""
+        new_pw = request.form.get("new_password") or ""
+        confirm_pw = request.form.get("confirm_password") or ""
+
+        if not check_password_hash(g.current_admin.password_hash, current_pw):
+            flash("Current password is incorrect.", "error")
+            return render_template("settings.html"), 400
+        if len(new_pw) < 8:
+            flash("New password must be at least 8 characters.", "error")
+            return render_template("settings.html"), 400
+        if new_pw != confirm_pw:
+            flash("New passwords do not match.", "error")
+            return render_template("settings.html"), 400
+
+        g.current_admin.password_hash = generate_password_hash(new_pw)
+        db.session.commit()
+        flash("Password updated.", "success")
+        return redirect(url_for("admin.settings"))
+
+    return render_template("settings.html")

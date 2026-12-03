@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}{{ shop.shop_name }} - Shop Visit Tracker{% endblock %}
+{% block content %}
+<div class="actions-row" style="justify-content: space-between; margin-bottom: 1rem;">
+  <h1 style="margin: 0;">{{ shop.shop_name }}</h1>
+  <div class="actions-row">
+    <a class="btn" href="{{ url_for('admin.shops_list') }}">All Shops</a>
+    <form method="post" action="{{ url_for('admin.shop_toggle', shop_id=shop.id) }}" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn">{{ "Deactivate" if shop.is_active else "Activate" }}</button>
+    </form>
+  </div>
+</div>
+
+<div class="grid-cards">
+  <section class="card">
+    <h2>Edit Shop</h2>
+    <form method="post" action="{{ url_for('admin.shop_detail', shop_id=shop.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="shop_name">Shop Name *</label>
+      <input id="shop_name" name="shop_name" type="text" value="{{ shop.shop_name }}" required>
+
+      <label for="location">Location *</label>
+      <input id="location" name="location" type="text" value="{{ shop.location }}" required>
+
+      <label for="manager_name">Manager Name</label>
+      <input id="manager_name" name="manager_name" type="text" value="{{ shop.manager_name or '' }}">
+
+      <label for="manager_phone">Manager Phone</label>
+      <input id="manager_phone" name="manager_phone" type="text" value="{{ shop.manager_phone or '' }}">
+
+      <label for="manager_details">Manager Details</label>
+      <textarea id="manager_details" name="manager_details" rows="2">{{ shop.manager_details or '' }}</textarea>
+
+      <div class="filter-grid">
+        <div>
+          <label for="lat">Latitude</label>
+          <input id="lat" name="lat" type="text" value="{{ shop.lat if shop.lat is not none else '' }}">
+        </div>
+        <div>
+          <label for="lng">Longitude</label>
+          <input id="lng" name="lng" type="text" value="{{ shop.lng if shop.lng is not none else '' }}">
+        </div>
+        <div>
+          <label for="radius_m">Radius (m)</label>
+          <input id="radius_m" name="radius_m" type="number" min="1" value="{{ shop.radius_m if shop.radius_m is not none else '' }}">
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary">Save Changes</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Shop QR Code</h2>
+    <p class="muted">QR Payload: <code>SHOPTRACK:{{ shop.qr_token }}</code></p>
+    <p>
+      <img src="{{ url_for('admin.shop_qr_png', shop_id=shop.id) }}" alt="QR code for {{ shop.shop_name }}" style="max-width: 280px; border: 1px solid var(--border);">
+    </p>
+    <p>
+      <a class="btn" href="{{ url_for('admin.shop_qr_png', shop_id=shop.id) }}" download="shop-{{ shop.id }}-qr.png">Download PNG</a>
+    </p>
+    <hr>
+    <h3>Regenerate QR Token</h3>
+    <p class="muted">The previous QR code will stop working immediately.</p>
+    <form method="post" action="{{ url_for('admin.shop_regenerate_qr', shop_id=shop.id) }}" onsubmit="return confirm('Regenerate QR token? The old QR code will stop working immediately.');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label style="display:flex; align-items:center; gap:0.5rem; font-weight:normal;">
+        <input type="checkbox" name="confirm_regenerate" value="yes" required>
+        I confirm invalidating the current QR code
+      </label>
+      <button type="submit" class="btn btn-danger" style="margin-top:0.5rem;">Regenerate QR</button>
+    </form>
+  </section>
+</div>
+
+<section class="card">
+  <h2>Recent Visits</h2>
+  {% if recent_visits %}
+  <table>
+    <thead>
+      <tr>
+        <th>Date &amp; Time</th>
+        <th>Day</th>
+        <th>Employee</th>
+        <th>Duration</th>
+        <th>Flags</th>
+        <th>Audio</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for v in recent_visits %}
+      <tr>
+        <td>{{ format_local(v.visit_time, "%Y-%m-%d %H:%M:%S") }}</td>
+        <td>{{ v.day_of_week }}</td>
+        <td>{{ v.employee.name }}</td>
+        <td>{{ v.duration_seconds }}s</td>
+        <td>
+          {% for f in v.flag_list %}
+            <span class="badge badge-warn">{{ f }}</span>
+          {% else %}
+            <span class="badge badge-ok">clean</span>
+          {% endfor %}
+        </td>
+        <td>
+          {% if v.audio_filename %}
+            <audio controls preload="none" src="{{ url_for('admin.serve_recording', filename=v.audio_filename) }}"></audio>
+          {% elif v.audio_deleted_at %}
+            <span class="muted">Recording expired</span>
+          {% else %}
+            <span class="muted">No audio</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No visits recorded for this shop yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

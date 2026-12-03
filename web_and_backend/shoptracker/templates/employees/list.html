@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Employees - Shop Visit Tracker{% endblock %}
+{% block content %}
+<h1>Employees ({{ employees|length }})</h1>
+
+<section class="card">
+  <h2>Create Employee</h2>
+  <form method="post" action="{{ url_for('admin.employees_list') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="filter-grid">
+      <div>
+        <label for="name">Name *</label>
+        <input id="name" name="name" type="text" required>
+      </div>
+      <div>
+        <label for="email">Email *</label>
+        <input id="email" name="email" type="email" required>
+      </div>
+      <div>
+        <label for="phone">Phone</label>
+        <input id="phone" name="phone" type="text">
+      </div>
+      <div>
+        <label for="password">Initial Password (min 8 chars) *</label>
+        <input id="password" name="password" type="password" minlength="8" required>
+      </div>
+    </div>
+    <label for="extra_info">Extra Info</label>
+    <input id="extra_info" name="extra_info" type="text">
+    <button type="submit" class="btn btn-primary">Create Employee</button>
+  </form>
+</section>
+
+<section class="card">
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Phone</th>
+        <th>Info</th>
+        <th>Status</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for emp in employees %}
+      <tr>
+        <td>{{ emp.name }}</td>
+        <td>{{ emp.email }}</td>
+        <td>{{ emp.phone or "-" }}</td>
+        <td>{{ emp.extra_info or "-" }}</td>
+        <td>
+          {% if emp.is_active %}
+            <span class="badge badge-ok">Active</span>
+          {% else %}
+            <span class="badge badge-danger">Inactive</span>
+          {% endif %}
+        </td>
+        <td>
+          <div class="actions-row">
+            <form method="post" action="{{ url_for('admin.employee_toggle', emp_id=emp.id) }}" class="inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm">{{ "Deactivate" if emp.is_active else "Activate" }}</button>
+            </form>
+          </div>
+          <details style="margin-top: 0.4rem;">
+            <summary class="muted" style="cursor:pointer;">Edit / Reset Password</summary>
+            <form method="post" action="{{ url_for('admin.employee_edit', emp_id=emp.id) }}" style="margin-top:0.5rem;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <label>Name</label>
+              <input name="name" type="text" value="{{ emp.name }}" required>
+              <label>Email</label>
+              <input name="email" type="email" value="{{ emp.email }}" required>
+              <label>Phone</label>
+              <input name="phone" type="text" value="{{ emp.phone or '' }}">
+              <label>Extra Info</label>
+              <input name="extra_info" type="text" value="{{ emp.extra_info or '' }}">
+              <button type="submit" class="btn btn-sm" style="margin-top:0.5rem;">Save Info</button>
+            </form>
+            <form method="post" action="{{ url_for('admin.employee_reset_password', emp_id=emp.id) }}" style="margin-top:0.6rem;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <label>Manual Password Reset (min 8 chars)</label>
+              <input name="new_password" type="password" minlength="8" required>
+              <button type="submit" class="btn btn-sm btn-danger" style="margin-top:0.5rem;">Set New Password</button>
+            </form>
+          </details>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

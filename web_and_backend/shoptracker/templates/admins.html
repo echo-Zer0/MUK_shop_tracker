@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Admins - Shop Visit Tracker{% endblock %}
+{% block content %}
+<h1>Admin Accounts</h1>
+<p class="muted">Only the primary admin can approve, reject, or deactivate other admins.</p>
+
+<section class="card">
+  <table>
+    <thead>
+      <tr>
+        <th>Email</th>
+        <th>Role</th>
+        <th>Status</th>
+        <th>Active</th>
+        <th>Requested</th>
+        <th>Approved By</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for a in admins %}
+      <tr>
+        <td>{{ a.email }}</td>
+        <td>
+          {% if a.is_primary %}
+            <span class="badge badge-ok">Primary</span>
+          {% else %}
+            Admin
+          {% endif %}
+        </td>
+        <td>
+          {% if a.status == 'approved' %}
+            <span class="badge badge-ok">approved</span>
+          {% elif a.status == 'pending' %}
+            <span class="badge badge-warn">pending</span>
+          {% else %}
+            <span class="badge badge-danger">{{ a.status }}</span>
+          {% endif %}
+        </td>
+        <td>{{ "Yes" if a.is_active else "No" }}</td>
+        <td>{{ format_local(a.created_at) }}</td>
+        <td>{{ a.approver.email if a.approver else "-" }}</td>
+        <td>
+          {% if a.is_primary %}
+            <span class="muted">Protected</span>
+          {% else %}
+            <div class="actions-row">
+              {% if a.status == 'pending' %}
+              <form method="post" action="{{ url_for('admin.admin_approve', admin_id=a.id) }}" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm">Approve</button>
+              </form>
+              <form method="post" action="{{ url_for('admin.admin_reject', admin_id=a.id) }}" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-danger">Reject</button>
+              </form>
+              {% endif %}
+              <form method="post" action="{{ url_for('admin.admin_toggle', admin_id=a.id) }}" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm">
+                  {{ "Deactivate" if a.is_active else "Reactivate" }}
+                </button>
+              </form>
+            </div>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}
