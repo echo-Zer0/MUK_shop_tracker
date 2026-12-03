@@ -59,7 +59,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             "current_admin": get_current_admin(),
             "app_timezone": tz_name,
             "view_functions": app.view_functions,
-            "format_local": lambda iso, fmt="%Y-%m-%d %I:%M %p": format_local(iso, tz_name, fmt),
+            "format_local": lambda iso, fmt="%d-%m-%Y %I:%M %p": format_local(iso, tz_name, fmt),
             "local_date": lambda iso: local_date_str(iso, tz_name),
             "local_time": lambda iso: local_time_str(iso, tz_name),
         }

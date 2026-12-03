@@ -10,5 +10,5 @@ export function formatLocalDateTime12h(iso: string): string {
   const period = hours24 >= 12 ? 'PM' : 'AM';
   const hours12 = String(hours24 % 12 || 12).padStart(2, '0');
   const mins = String(d.getMinutes()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd} ${hours12}:${mins} ${period}`;
+  return `${dd}-${mm}-${yyyy} ${hours12}:${mins} ${period}`;
 }
