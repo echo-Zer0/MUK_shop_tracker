@@ -10,6 +10,7 @@ from functools import wraps
 import jwt
 from flask import current_app, g, jsonify, request
 
+from shoptracker.extensions import db
 from shoptracker.models import Employee
 from shoptracker.services.timeutil import utc_now
 
@@ -73,7 +74,7 @@ def verify_employee_bearer() -> tuple[Employee | None, tuple | None]:
     if employee_id is None or token_version is None:
         return None, api_error("unauthorized", "Malformed token claims.", 401)
 
-    employee = Employee.query.get(employee_id)
+    employee = db.session.get(Employee, employee_id)
     if employee is None:
         return None, api_error("unauthorized", "Account not found.", 401)
     if not employee.is_active:
