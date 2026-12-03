@@ -179,16 +179,17 @@ const styles = StyleSheet.create({
     borderColor: bioColors.buttonBorder,
     borderWidth: 1,
     borderRadius: 9999,
-    paddingVertical: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
     alignItems: 'center',
-    marginTop: 22,
+    marginTop: 20,
   },
   disabledBtn: {
     opacity: 0.65,
   },
   primaryBtnText: {
     color: bioColors.textPrimary,
-    fontSize: 17,
+    fontSize: 15,
     fontWeight: '600',
   },
   linkBtn: {

@@ -3,6 +3,10 @@
 {% block content %}
 <h1>Visits ({{ pagination.total }})</h1>
 
+<div class="flash flash-info">
+  Voice recordings are automatically deleted after 1 month ({{ config.RETENTION_DAYS }} days); visit details are kept.
+</div>
+
 <section class="card">
   <form method="get" action="{{ url_for('admin.visits_list') }}" class="filter-grid">
     <div>
@@ -40,77 +44,60 @@
         {% endfor %}
       </select>
     </div>
-    <div class="actions-row">
-      <button type="submit" class="btn btn-primary" style="margin-top:0;">Filter</button>
+    <div class="filter-actions">
+      <button type="submit" class="btn btn-primary">Filter</button>
       <a class="btn" href="{{ url_for('admin.visits_list') }}">Reset</a>
     </div>
   </form>
 </section>
 
-<section class="card" style="overflow-x: auto;">
-  <table>
-    <thead>
-      <tr>
-        <th>Date</th>
-        <th>Day</th>
-        <th>Time</th>
-        <th>Employee</th>
-        <th>Shop</th>
-        <th>Manager</th>
-        <th>GPS</th>
-        <th>Flags</th>
-        <th>Audio ({{ app_timezone }})</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for v in visits %}
-      <tr>
-        <td>{{ local_date(v.visit_time) }}</td>
-        <td>{{ v.day_of_week }}</td>
-        <td>{{ local_time(v.visit_time) }}</td>
-        <td>{{ v.employee.name }}</td>
-        <td>
-          <a href="{{ url_for('admin.shop_detail', shop_id=v.shop.id) }}">{{ v.shop.shop_name }}</a><br>
-          <span class="muted">{{ v.shop.location }}</span>
-        </td>
-        <td>
-          {{ v.shop.manager_name or "-" }}
-          {% if v.shop.manager_phone %}<br>{{ v.shop.manager_phone }}{% endif %}
-          {% if v.shop.manager_details %}<br><span class="muted">{{ v.shop.manager_details }}</span>{% endif %}
-        </td>
-        <td>
-          {% if v.gps_lat is not none and v.gps_lng is not none %}
-            <a href="https://maps.google.com/?q={{ v.gps_lat }},{{ v.gps_lng }}" target="_blank" rel="noopener">Map</a>
-            {% if v.gps_distance_m is not none %}
-              <br><span class="muted">{{ "%.0f"|format(v.gps_distance_m) }} m</span>
+<section class="card">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Day</th>
+          <th>Time</th>
+          <th>Employee</th>
+          <th>Shop</th>
+          <th>Manager</th>
+          <th>Audio ({{ app_timezone }})</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for v in visits %}
+        <tr>
+          <td>{{ local_date(v.visit_time) }}</td>
+          <td>{{ v.day_of_week }}</td>
+          <td>{{ local_time(v.visit_time) }}</td>
+          <td>{{ v.employee.name }}</td>
+          <td>
+            <a href="{{ url_for('admin.shop_detail', shop_id=v.shop.id) }}">{{ v.shop.shop_name }}</a><br>
+            <span class="muted">{{ v.shop.location }}</span>
+          </td>
+          <td>
+            {{ v.shop.manager_name or "-" }}
+            {% if v.shop.manager_phone %}<br>{{ v.shop.manager_phone }}{% endif %}
+            {% if v.shop.manager_details %}<br><span class="muted">{{ v.shop.manager_details }}</span>{% endif %}
+          </td>
+          <td>
+            {% if v.audio_filename %}
+              <audio controls preload="none" src="{{ url_for('admin.serve_recording', filename=v.audio_filename) }}"></audio>
+              <div class="muted">{{ v.duration_seconds }}s</div>
+            {% elif v.audio_deleted_at %}
+              <span class="muted">Recording expired</span>
+            {% else %}
+              <span class="muted">No audio ({{ v.duration_seconds }}s)</span>
             {% endif %}
-          {% else %}
-            <span class="muted">None</span>
-          {% endif %}
-        </td>
-        <td>
-          {% for f in v.flag_list %}
-            <span class="badge badge-warn">{{ f }}</span>
-          {% else %}
-            <span class="badge badge-ok">clean</span>
-          {% endfor %}
-        </td>
-        <td>
-          {% if v.audio_filename %}
-            <audio controls preload="none" src="{{ url_for('admin.serve_recording', filename=v.audio_filename) }}"></audio>
-            <div class="muted">{{ v.duration_seconds }}s</div>
-          {% elif v.audio_deleted_at %}
-            <span class="muted">Recording expired</span>
-          {% else %}
-            <span class="muted">No audio ({{ v.duration_seconds }}s)</span>
-          {% endif %}
-        </td>
-      </tr>
-      {% else %}
-      <tr><td colspan="9" class="muted">No visits match the selected filters.</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="muted">No visits match the selected filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 
   {% if pagination.pages > 1 %}
   <div class="actions-row" style="margin-top: 1rem;">

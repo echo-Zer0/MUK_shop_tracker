@@ -89,7 +89,7 @@ export function AppNavigator() {
         }}>
         {isAuthenticated ? (
           <>
-            <Stack.Screen name="Home" options={{title: 'Shop Visit Tracker'}}>
+            <Stack.Screen name="Home" options={{headerShown: false}}>
               {props => (
                 <HomeScreen
                   {...props}

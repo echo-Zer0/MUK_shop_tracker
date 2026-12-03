@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+import time
 from io import BytesIO
 from pathlib import Path
 
@@ -19,10 +20,11 @@ from flask import (
     session,
     url_for,
 )
-from sqlalchemy import case
+from sqlalchemy import case, inspect
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from shoptracker.admin import admin_bp
+from shoptracker.cli import cleanup_old_recordings
 from shoptracker.extensions import db, limiter
 from shoptracker.models import Admin, Employee, PasswordResetRequest, Shop, Visit
 from shoptracker.services.admins import (
@@ -49,47 +51,77 @@ from shoptracker.services.timeutil import (
 )
 
 
+@admin_bp.before_app_request
+def _auto_cleanup_recordings() -> None:
+    """Automatically purge audio recordings older than RETENTION_DAYS (throttled hourly)."""
+    if not current_app.config.get("AUTO_CLEANUP_RECORDINGS", True):
+        return
+    if current_app.config.get("TESTING") and not current_app.config.get(
+        "FORCE_AUTO_CLEANUP_IN_TEST", False
+    ):
+        return
+    if request.endpoint == "static":
+        return
+
+    now_ts = time.monotonic()
+    last_ts = current_app.extensions.get("last_recording_cleanup_ts")
+    if last_ts is not None and (now_ts - last_ts) < 3600:
+        return
+
+    current_app.extensions["last_recording_cleanup_ts"] = now_ts
+    try:
+        if inspect(db.engine).has_table("visits"):
+            days = int(current_app.config.get("RETENTION_DAYS", 30))
+            cleanup_old_recordings(days)
+    except Exception:
+        db.session.rollback()
+
+
 def _parse_shop_form(form) -> tuple[dict | None, str | None]:
     shop_name = (form.get("shop_name") or "").strip()
     location = (form.get("location") or "").strip()
     if not shop_name or not location:
         return None, "Shop name and location are required."
 
-    raw_lat = (form.get("lat") or "").strip()
-    raw_lng = (form.get("lng") or "").strip()
-    lat: float | None = None
-    lng: float | None = None
-    if raw_lat or raw_lng:
-        if not (raw_lat and raw_lng):
-            return None, "Provide both latitude and longitude, or leave both empty."
-        try:
-            lat = float(raw_lat)
-            lng = float(raw_lng)
-        except ValueError:
-            return None, "Latitude and longitude must be valid numbers."
-        if not is_valid_lat_lng(lat, lng):
-            return None, "Latitude or longitude is out of bounds."
-
-    raw_radius = (form.get("radius_m") or "").strip()
-    radius_m: int | None = None
-    if raw_radius:
-        try:
-            radius_m = int(raw_radius)
-        except ValueError:
-            return None, "Radius must be a whole number of meters."
-        if radius_m <= 0 or radius_m > 50000:
-            return None, "Radius must be between 1 and 50000 meters."
-
-    return {
+    data: dict = {
         "shop_name": shop_name[:255],
         "location": location[:255],
         "manager_name": (form.get("manager_name") or "").strip()[:255] or None,
         "manager_phone": (form.get("manager_phone") or "").strip()[:64] or None,
         "manager_details": (form.get("manager_details") or "").strip() or None,
-        "lat": lat,
-        "lng": lng,
-        "radius_m": radius_m,
-    }, None
+    }
+
+    if "lat" in form or "lng" in form:
+        raw_lat = (form.get("lat") or "").strip()
+        raw_lng = (form.get("lng") or "").strip()
+        lat: float | None = None
+        lng: float | None = None
+        if raw_lat or raw_lng:
+            if not (raw_lat and raw_lng):
+                return None, "Provide both latitude and longitude, or leave both empty."
+            try:
+                lat = float(raw_lat)
+                lng = float(raw_lng)
+            except ValueError:
+                return None, "Latitude and longitude must be valid numbers."
+            if not is_valid_lat_lng(lat, lng):
+                return None, "Latitude or longitude is out of bounds."
+        data["lat"] = lat
+        data["lng"] = lng
+
+    if "radius_m" in form:
+        raw_radius = (form.get("radius_m") or "").strip()
+        radius_m: int | None = None
+        if raw_radius:
+            try:
+                radius_m = int(raw_radius)
+            except ValueError:
+                return None, "Radius must be a whole number of meters."
+            if radius_m <= 0 or radius_m > 50000:
+                return None, "Radius must be between 1 and 50000 meters."
+        data["radius_m"] = radius_m
+
+    return data, None
 
 
 @admin_bp.route("/register", methods=["GET", "POST"])
@@ -429,6 +461,35 @@ def shop_regenerate_qr(shop_id: int):
     db.session.commit()
     flash("QR token regenerated. The previous QR code is now invalid.", "success")
     return redirect(url_for("admin.shop_detail", shop_id=shop.id))
+
+
+@admin_bp.post("/shops/<int:shop_id>/delete")
+@require_admin
+def shop_delete(shop_id: int):
+    """Delete a shop along with its visit records and audio recordings."""
+    shop = db.session.get(Shop, shop_id)
+    if shop is None:
+        abort(404)
+
+    shop_name = shop.shop_name
+    recordings_dir = Path(current_app.config["RECORDINGS_DIR"])
+    visits = Visit.query.filter_by(shop_id=shop.id).all()
+    audio_files_to_remove = [
+        recordings_dir / Path(v.audio_filename).name
+        for v in visits
+        if v.audio_filename
+    ]
+
+    for visit in visits:
+        db.session.delete(visit)
+    db.session.delete(shop)
+    db.session.commit()
+
+    for audio_path in audio_files_to_remove:
+        audio_path.unlink(missing_ok=True)
+
+    flash(f"Deleted shop '{shop_name}'.", "success")
+    return redirect(url_for("admin.shops_list"))
 
 
 @admin_bp.get("/shops/<int:shop_id>/qr")

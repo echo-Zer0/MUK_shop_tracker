@@ -273,12 +273,13 @@ const styles = StyleSheet.create({
     borderColor: bioColors.buttonBorder,
     borderWidth: 1,
     borderRadius: 9999,
-    paddingVertical: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
     alignItems: 'center',
   },
   primaryBtnText: {
     color: bioColors.textPrimary,
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
   },
   secondaryBtn: {
@@ -286,12 +287,13 @@ const styles = StyleSheet.create({
     borderColor: bioColors.secondaryBorder,
     borderWidth: 1,
     borderRadius: 9999,
-    paddingVertical: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
     alignItems: 'center',
   },
   secondaryBtnText: {
     color: bioColors.textPrimary,
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
   },
 });

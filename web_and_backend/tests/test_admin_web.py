@@ -457,3 +457,103 @@ def test_employees_resets_visits_filters_and_settings(client, app):
     client.post("/logout", data={"csrf_token": csrf_set})
     assert _login_admin(client, "primary@example.com", "NewAdminPass123!").status_code == 302
 
+
+def test_shop_delete_and_auto_cleanup_and_ui_columns(client, app):
+    with app.app_context():
+        create_admin_account("primary@example.com", "Password123!")
+        shop = Shop(
+            shop_name="Delete Me Shop",
+            location="Dhaka",
+            lat=23.81,
+            lng=90.41,
+            radius_m=150,
+            qr_token="del_tok",
+            is_active=1,
+            created_at=utc_now_iso(),
+        )
+        emp = Employee(
+            name="E1",
+            email="e1@example.com",
+            password_hash="x",
+            is_active=1,
+            created_at=utc_now_iso(),
+        )
+        db.session.add_all([shop, emp])
+        db.session.flush()
+
+        rec_del = app.config["RECORDINGS_DIR"] / "del_audio.m4a"
+        rec_del.write_bytes(b"audio-to-delete-on-shop-delete")
+        rec_old = app.config["RECORDINGS_DIR"] / "old_auto.m4a"
+        rec_old.write_bytes(b"old-audio-auto-expire")
+
+        v_recent = Visit(
+            client_visit_id="v-del-1",
+            shop_id=shop.id,
+            employee_id=emp.id,
+            audio_filename="del_audio.m4a",
+            duration_seconds=12,
+            flags="",
+            received_at=utc_now_iso(),
+            visit_time=utc_now_iso(),
+            day_of_week="Friday",
+        )
+        old_iso = to_utc_iso(utc_now() - timedelta(days=35))
+        v_old = Visit(
+            client_visit_id="v-old-auto",
+            shop_id=shop.id,
+            employee_id=emp.id,
+            audio_filename="old_auto.m4a",
+            duration_seconds=15,
+            flags="",
+            received_at=old_iso,
+            visit_time=old_iso,
+            day_of_week="Monday",
+        )
+        db.session.add_all([v_recent, v_old])
+        db.session.commit()
+        shop_id = shop.id
+
+    _login_admin(client, "primary@example.com")
+
+    # Edit shop without lat/lng/radius preserves existing coordinates
+    csrf_edit = _get_csrf(client, f"/shops/{shop_id}")
+    edit_resp = client.post(
+        f"/shops/{shop_id}",
+        data={
+            "csrf_token": csrf_edit,
+            "shop_name": "Updated Name",
+            "location": "Dhaka North",
+            "manager_name": "Mgr",
+        },
+        follow_redirects=False,
+    )
+    assert edit_resp.status_code == 302
+    with app.app_context():
+        s = db.session.get(Shop, shop_id)
+        assert s.lat == 23.81
+        assert s.lng == 90.41
+        assert s.radius_m == 150
+
+    # Auto-cleanup purges >30d audio automatically on request when enabled
+    app.config["FORCE_AUTO_CLEANUP_IN_TEST"] = True
+    visits_html = client.get("/visits").get_data(as_text=True)
+    assert "automatically deleted after 1 month" in visits_html
+    assert "<th>GPS</th>" not in visits_html
+    assert "<th>Flags</th>" not in visits_html
+    assert "Recording expired" in visits_html
+    assert not (app.config["RECORDINGS_DIR"] / "old_auto.m4a").exists()
+
+    # Delete shop removes shop, visits, and remaining audio files
+    csrf_del = _get_csrf(client, f"/shops/{shop_id}")
+    del_resp = client.post(
+        f"/shops/{shop_id}/delete",
+        data={"csrf_token": csrf_del},
+        follow_redirects=False,
+    )
+    assert del_resp.status_code == 302
+    with app.app_context():
+        assert db.session.get(Shop, shop_id) is None
+        assert Visit.query.filter_by(shop_id=shop_id).count() == 0
+    assert not (app.config["RECORDINGS_DIR"] / "del_audio.m4a").exists()
+
+

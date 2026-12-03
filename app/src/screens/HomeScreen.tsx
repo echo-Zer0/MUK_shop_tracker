@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {getMyVisitsApi} from '../api/visits';
 import {
   BiomimeticBackdrop,
@@ -30,6 +31,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Home'> & {
 };
 
 export function HomeScreen({navigation, employee, onLogout}: Props) {
+  const insets = useSafeAreaInsets();
   const [recentVisits, setRecentVisits] = useState<VisitSummary[]>([]);
   const [queueItems, setQueueItems] = useState<QueueItem[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -92,7 +94,10 @@ export function HomeScreen({navigation, employee, onLogout}: Props) {
       <BiomimeticBackdrop />
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          {paddingTop: Math.max(18, insets.top + 12)},
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -102,7 +107,7 @@ export function HomeScreen({navigation, employee, onLogout}: Props) {
         }>
         <View style={styles.headerRow}>
           <View style={styles.identityRow}>
-            <OrganicIconOrb size={38} />
+            <OrganicIconOrb size={34} />
             <View>
               <Text style={styles.greeting}>
                 {employee ? employee.name : 'Field Employee'}
@@ -189,7 +194,7 @@ export function HomeScreen({navigation, employee, onLogout}: Props) {
 const styles = StyleSheet.create({
   screen: {flex: 1, backgroundColor: bioColors.deep},
   scroll: {flex: 1},
-  content: {padding: 18},
+  content: {paddingHorizontal: 18, paddingBottom: 24},
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -203,54 +208,51 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingRight: 10,
   },
-  greeting: {fontSize: 20, fontWeight: '600', color: bioColors.textPrimary},
+  greeting: {fontSize: 19, fontWeight: '600', color: bioColors.textPrimary},
   email: {fontSize: 13, color: bioColors.textMuted, marginTop: 2},
   logoutBtn: {
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: 8,
     borderRadius: 9999,
     borderWidth: 1,
     borderColor: bioColors.badgeBorder,
     backgroundColor: bioColors.badgeBg,
   },
-  logoutText: {color: bioColors.badgeText, fontWeight: '600', fontSize: 14},
+  logoutText: {color: bioColors.badgeText, fontWeight: '600', fontSize: 13},
   scanBtn: {
     backgroundColor: bioColors.buttonBg,
     borderColor: bioColors.buttonBorder,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderRadius: 9999,
-    paddingVertical: 22,
+    paddingVertical: 13,
+    paddingHorizontal: 20,
     alignItems: 'center',
     marginBottom: 14,
-    shadowColor: bioColors.chlorophyll,
-    shadowOffset: {width: 0, height: 0},
-    shadowOpacity: 0.3,
-    shadowRadius: 14,
   },
   scanBtnText: {
     color: bioColors.textPrimary,
-    fontSize: 21,
+    fontSize: 16,
     fontWeight: '600',
   },
   queueBanner: {
     backgroundColor: bioColors.secondaryBg,
-    borderRadius: 20,
-    padding: 16,
+    borderRadius: 18,
+    padding: 15,
     borderWidth: 1,
     borderColor: bioColors.secondaryBorder,
-    marginBottom: 18,
+    marginBottom: 16,
   },
-  queueTitle: {fontSize: 16, fontWeight: '600', color: bioColors.cyan},
+  queueTitle: {fontSize: 15, fontWeight: '600', color: bioColors.cyan},
   queueSub: {fontSize: 13, color: bioColors.textMuted, marginTop: 4},
   section: {
     backgroundColor: bioColors.cardBg,
-    borderRadius: 24,
-    padding: 18,
+    borderRadius: 20,
+    padding: 16,
     borderWidth: 1,
     borderColor: bioColors.cardBorder,
   },
   sectionTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
     color: bioColors.textPrimary,
     marginBottom: 10,
@@ -260,7 +262,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: 11,
     borderTopWidth: 1,
     borderTopColor: 'rgba(0, 255, 65, 0.16)',
   },
@@ -269,8 +271,8 @@ const styles = StyleSheet.create({
   visitSub: {fontSize: 13, color: bioColors.textMuted, marginTop: 3},
   visitError: {fontSize: 12, color: bioColors.dangerText, marginTop: 3},
   badge: {
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: 9999,
     borderWidth: 1,
   },

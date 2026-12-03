@@ -28,6 +28,7 @@ class Config:
     RESET_WINDOW_HOURS = int(os.environ.get("RESET_WINDOW_HOURS", "24"))
     DUPLICATE_WINDOW_MINUTES = int(os.environ.get("DUPLICATE_WINDOW_MINUTES", "5"))
     RETENTION_DAYS = int(os.environ.get("RETENTION_DAYS", "30"))
+    AUTO_CLEANUP_RECORDINGS = os.environ.get("AUTO_CLEANUP_RECORDINGS", "1") == "1"
 
     SQLALCHEMY_DATABASE_URI = (
         os.environ.get("DATABASE_URL")

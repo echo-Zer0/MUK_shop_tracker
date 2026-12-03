@@ -42,6 +42,7 @@
 <section class="card">
   <h2>Shops Not Visited This Week ({{ missed_shops|length }})</h2>
   {% if missed_shops %}
+  <div class="table-wrap">
   <table>
     <thead>
       <tr>
@@ -64,6 +65,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
   <p class="muted">All active shops have been visited this week.</p>
   {% endif %}
