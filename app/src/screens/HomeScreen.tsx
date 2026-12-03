@@ -10,8 +10,13 @@ import {
 import {useFocusEffect} from '@react-navigation/native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {getMyVisitsApi} from '../api/visits';
+import {
+  BiomimeticBackdrop,
+  OrganicIconOrb,
+} from '../components/BiomimeticBackdrop';
 import {subscribeQueue} from '../services/queue';
 import {clearAuthSession} from '../services/secureStore';
+import {bioColors} from '../theme/biomimetic';
 import {
   Employee,
   QueueItem,
@@ -83,78 +88,107 @@ export function HomeScreen({navigation, employee, onLogout}: Props) {
   const failedCount = queueItems.filter(q => q.status === 'failed').length;
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.content}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={loadRecent} />
-      }>
-      <View style={styles.headerRow}>
-        <View>
-          <Text style={styles.greeting}>
-            {employee ? employee.name : 'Field Employee'}
-          </Text>
-          <Text style={styles.email}>{employee?.email ?? ''}</Text>
-        </View>
-        <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-          <Text style={styles.logoutText}>Logout</Text>
-        </TouchableOpacity>
-      </View>
-
-      <TouchableOpacity
-        style={styles.scanBtn}
-        onPress={() => navigation.navigate('Scanner')}>
-        <Text style={styles.scanBtnText}>Scan Shop QR</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={styles.queueBanner}
-        onPress={() => navigation.navigate('PendingUploads')}>
-        <Text style={styles.queueTitle}>
-          Pending Uploads ({queueItems.length})
-        </Text>
-        <Text style={styles.queueSub}>
-          {pendingCount} waiting · {failedCount} failed — Tap to manage
-        </Text>
-      </TouchableOpacity>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Recent Submissions (Last 5)</Text>
-        {combinedRows.length === 0 ? (
-          <Text style={styles.emptyText}>
-            No visits yet. Tap Scan Shop QR to record your first visit.
-          </Text>
-        ) : (
-          combinedRows.map(row => (
-            <View key={row.key} style={styles.visitCard}>
-              <View style={styles.visitMain}>
-                <Text style={styles.visitShop}>{row.shopName}</Text>
-                <Text style={styles.visitSub}>{row.subtitle}</Text>
-                {row.error ? (
-                  <Text style={styles.visitError}>{row.error}</Text>
-                ) : null}
-              </View>
-              <View
-                style={[
-                  styles.badge,
-                  row.status === 'synced'
-                    ? styles.badgeOk
-                    : row.status === 'failed'
-                    ? styles.badgeFail
-                    : styles.badgePending,
-                ]}>
-                <Text style={styles.badgeText}>{row.status.toUpperCase()}</Text>
-              </View>
+    <View style={styles.screen}>
+      <BiomimeticBackdrop />
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={loadRecent}
+            tintColor={bioColors.cyan}
+          />
+        }>
+        <View style={styles.headerRow}>
+          <View style={styles.identityRow}>
+            <OrganicIconOrb size={38} />
+            <View>
+              <Text style={styles.greeting}>
+                {employee ? employee.name : 'Field Employee'}
+              </Text>
+              <Text style={styles.email}>{employee?.email ?? ''}</Text>
             </View>
-          ))
-        )}
-      </View>
-    </ScrollView>
+          </View>
+          <TouchableOpacity
+            style={styles.logoutBtn}
+            onPress={handleLogout}
+            accessibilityRole="button"
+            accessibilityLabel="Logout">
+            <Text style={styles.logoutText}>Logout</Text>
+          </TouchableOpacity>
+        </View>
+
+        <TouchableOpacity
+          style={styles.scanBtn}
+          onPress={() => navigation.navigate('Scanner')}
+          accessibilityRole="button"
+          accessibilityLabel="Scan Shop QR">
+          <Text style={styles.scanBtnText}>Scan Shop QR</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.queueBanner}
+          onPress={() => navigation.navigate('PendingUploads')}
+          accessibilityRole="button"
+          accessibilityLabel="Manage Pending Uploads">
+          <Text style={styles.queueTitle}>
+            Pending Uploads ({queueItems.length})
+          </Text>
+          <Text style={styles.queueSub}>
+            {pendingCount} waiting · {failedCount} failed — Tap to manage
+          </Text>
+        </TouchableOpacity>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Recent Submissions (Last 5)</Text>
+          {combinedRows.length === 0 ? (
+            <Text style={styles.emptyText}>
+              No visits yet. Tap Scan Shop QR to record your first visit.
+            </Text>
+          ) : (
+            combinedRows.map(row => (
+              <View key={row.key} style={styles.visitCard}>
+                <View style={styles.visitMain}>
+                  <Text style={styles.visitShop}>{row.shopName}</Text>
+                  <Text style={styles.visitSub}>{row.subtitle}</Text>
+                  {row.error ? (
+                    <Text style={styles.visitError}>{row.error}</Text>
+                  ) : null}
+                </View>
+                <View
+                  style={[
+                    styles.badge,
+                    row.status === 'synced'
+                      ? styles.badgeOk
+                      : row.status === 'failed'
+                      ? styles.badgeFail
+                      : styles.badgePending,
+                  ]}>
+                  <Text
+                    style={[
+                      styles.badgeText,
+                      row.status === 'synced'
+                        ? styles.badgeTextOk
+                        : row.status === 'failed'
+                        ? styles.badgeTextFail
+                        : styles.badgeTextPending,
+                    ]}>
+                    {row.status.toUpperCase()}
+                  </Text>
+                </View>
+              </View>
+            ))
+          )}
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {flex: 1, backgroundColor: '#f4f6f9'},
+  screen: {flex: 1, backgroundColor: bioColors.deep},
+  scroll: {flex: 1},
   content: {padding: 18},
   headerRow: {
     flexDirection: 'row',
@@ -162,64 +196,98 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 18,
   },
-  greeting: {fontSize: 20, fontWeight: '700', color: '#1b2430'},
-  email: {fontSize: 13, color: '#5b6778', marginTop: 2},
+  identityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+    paddingRight: 10,
+  },
+  greeting: {fontSize: 20, fontWeight: '600', color: bioColors.textPrimary},
+  email: {fontSize: 13, color: bioColors.textMuted, marginTop: 2},
   logoutBtn: {
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 8,
+    borderRadius: 9999,
     borderWidth: 1,
-    borderColor: '#d0d7e2',
-    backgroundColor: '#ffffff',
+    borderColor: bioColors.badgeBorder,
+    backgroundColor: bioColors.badgeBg,
   },
-  logoutText: {color: '#b42318', fontWeight: '600', fontSize: 14},
+  logoutText: {color: bioColors.badgeText, fontWeight: '600', fontSize: 14},
   scanBtn: {
-    backgroundColor: '#175cd3',
-    borderRadius: 14,
-    paddingVertical: 24,
+    backgroundColor: bioColors.buttonBg,
+    borderColor: bioColors.buttonBorder,
+    borderWidth: 1.5,
+    borderRadius: 9999,
+    paddingVertical: 22,
     alignItems: 'center',
     marginBottom: 14,
+    shadowColor: bioColors.chlorophyll,
+    shadowOffset: {width: 0, height: 0},
+    shadowOpacity: 0.3,
+    shadowRadius: 14,
   },
-  scanBtnText: {color: '#ffffff', fontSize: 22, fontWeight: '700'},
+  scanBtnText: {
+    color: bioColors.textPrimary,
+    fontSize: 21,
+    fontWeight: '600',
+  },
   queueBanner: {
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
+    backgroundColor: bioColors.secondaryBg,
+    borderRadius: 20,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#dce2eb',
+    borderColor: bioColors.secondaryBorder,
     marginBottom: 18,
   },
-  queueTitle: {fontSize: 16, fontWeight: '700', color: '#1b2430'},
-  queueSub: {fontSize: 13, color: '#5b6778', marginTop: 4},
+  queueTitle: {fontSize: 16, fontWeight: '600', color: bioColors.cyan},
+  queueSub: {fontSize: 13, color: bioColors.textMuted, marginTop: 4},
   section: {
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    padding: 16,
+    backgroundColor: bioColors.cardBg,
+    borderRadius: 24,
+    padding: 18,
     borderWidth: 1,
-    borderColor: '#dce2eb',
+    borderColor: bioColors.cardBorder,
   },
   sectionTitle: {
     fontSize: 16,
-    fontWeight: '700',
-    color: '#1b2430',
+    fontWeight: '600',
+    color: bioColors.textPrimary,
     marginBottom: 10,
   },
-  emptyText: {fontSize: 14, color: '#5b6778'},
+  emptyText: {fontSize: 14, color: bioColors.textMuted},
   visitCard: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: 12,
     borderTopWidth: 1,
-    borderTopColor: '#eef1f6',
+    borderTopColor: 'rgba(0, 255, 65, 0.16)',
   },
   visitMain: {flex: 1, paddingRight: 10},
-  visitShop: {fontSize: 15, fontWeight: '600', color: '#1b2430'},
-  visitSub: {fontSize: 13, color: '#5b6778', marginTop: 3},
-  visitError: {fontSize: 12, color: '#b42318', marginTop: 3},
-  badge: {paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999},
-  badgeOk: {backgroundColor: '#ecfdf3'},
-  badgePending: {backgroundColor: '#fffaeb'},
-  badgeFail: {backgroundColor: '#fef3f2'},
-  badgeText: {fontSize: 11, fontWeight: '700', color: '#1b2430'},
+  visitShop: {fontSize: 15, fontWeight: '600', color: bioColors.textPrimary},
+  visitSub: {fontSize: 13, color: bioColors.textMuted, marginTop: 3},
+  visitError: {fontSize: 12, color: bioColors.dangerText, marginTop: 3},
+  badge: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 9999,
+    borderWidth: 1,
+  },
+  badgeOk: {
+    backgroundColor: bioColors.badgeOkBg,
+    borderColor: bioColors.badgeOkBorder,
+  },
+  badgePending: {
+    backgroundColor: bioColors.badgeBg,
+    borderColor: bioColors.badgeBorder,
+  },
+  badgeFail: {
+    backgroundColor: bioColors.dangerBg,
+    borderColor: bioColors.dangerBorder,
+  },
+  badgeText: {fontSize: 11, fontWeight: '700'},
+  badgeTextOk: {color: bioColors.badgeOkText},
+  badgeTextPending: {color: bioColors.badgeText},
+  badgeTextFail: {color: bioColors.dangerText},
 });

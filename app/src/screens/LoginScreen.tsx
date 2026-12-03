@@ -12,7 +12,12 @@ import {
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {loginApi} from '../api/auth';
 import {getApiErrorMessage} from '../api/client';
+import {
+  BiomimeticBackdrop,
+  OrganicIconOrb,
+} from '../components/BiomimeticBackdrop';
 import {saveAuthSession} from '../services/secureStore';
+import {bioColors} from '../theme/biomimetic';
 import {Employee, RootStackParamList} from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'> & {
@@ -48,9 +53,15 @@ export function LoginScreen({navigation, onLoginSuccess}: Props) {
     <KeyboardAvoidingView
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <BiomimeticBackdrop />
       <View style={styles.card}>
-        <Text style={styles.title}>Shop Visit Tracker</Text>
-        <Text style={styles.subtitle}>Field Employee Sign In</Text>
+        <View style={styles.brandHeader}>
+          <OrganicIconOrb size={42} />
+          <View style={styles.brandTextWrap}>
+            <Text style={styles.title}>Shop Visit Tracker</Text>
+            <Text style={styles.subtitle}>Field Employee Sign In</Text>
+          </View>
+        </View>
 
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
@@ -60,9 +71,11 @@ export function LoginScreen({navigation, onLoginSuccess}: Props) {
           value={email}
           onChangeText={setEmail}
           placeholder="rahim@demo.local"
+          placeholderTextColor={bioColors.placeholder}
           autoCapitalize="none"
           keyboardType="email-address"
           autoCorrect={false}
+          accessibilityLabel="Email address"
         />
 
         <Text style={styles.label}>Password</Text>
@@ -71,15 +84,19 @@ export function LoginScreen({navigation, onLoginSuccess}: Props) {
           value={password}
           onChangeText={setPassword}
           placeholder="Enter password"
+          placeholderTextColor={bioColors.placeholder}
           secureTextEntry
+          accessibilityLabel="Password"
         />
 
         <TouchableOpacity
           style={[styles.primaryBtn, loading && styles.disabledBtn]}
           onPress={handleLogin}
-          disabled={loading}>
+          disabled={loading}
+          accessibilityRole="button"
+          accessibilityLabel="Sign In">
           {loading ? (
-            <ActivityIndicator color="#ffffff" />
+            <ActivityIndicator color={bioColors.textPrimary} />
           ) : (
             <Text style={styles.primaryBtnText}>Sign In</Text>
           )}
@@ -87,7 +104,9 @@ export function LoginScreen({navigation, onLoginSuccess}: Props) {
 
         <TouchableOpacity
           style={styles.linkBtn}
-          onPress={() => navigation.navigate('ForgotPassword')}>
+          onPress={() => navigation.navigate('ForgotPassword')}
+          accessibilityRole="button"
+          accessibilityLabel="Forgot Password">
           <Text style={styles.linkText}>Forgot Password?</Text>
         </TouchableOpacity>
       </View>
@@ -98,58 +117,68 @@ export function LoginScreen({navigation, onLoginSuccess}: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f4f6f9',
+    backgroundColor: bioColors.deep,
     justifyContent: 'center',
     padding: 20,
   },
   card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    padding: 22,
+    backgroundColor: bioColors.cardBg,
+    borderRadius: 24,
+    padding: 24,
     borderWidth: 1,
-    borderColor: '#dce2eb',
+    borderColor: bioColors.cardBorder,
+  },
+  brandHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginBottom: 18,
+  },
+  brandTextWrap: {
+    flex: 1,
   },
   title: {
     fontSize: 24,
-    fontWeight: '700',
-    color: '#1b2430',
+    fontWeight: '600',
+    color: bioColors.textPrimary,
   },
   subtitle: {
-    fontSize: 15,
-    color: '#5b6778',
-    marginTop: 4,
-    marginBottom: 18,
+    fontSize: 14,
+    color: bioColors.textMuted,
+    marginTop: 2,
   },
   label: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#1b2430',
+    color: bioColors.textPrimary,
     marginTop: 12,
     marginBottom: 6,
   },
   input: {
     borderWidth: 1,
-    borderColor: '#cbd3df',
-    borderRadius: 8,
+    borderColor: bioColors.inputBorder,
+    borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 16,
-    color: '#1b2430',
-    backgroundColor: '#ffffff',
+    color: bioColors.textPrimary,
+    backgroundColor: bioColors.inputBg,
   },
   errorText: {
-    backgroundColor: '#fef3f2',
-    borderColor: '#fda29b',
+    backgroundColor: bioColors.dangerBg,
+    borderColor: bioColors.dangerBorder,
     borderWidth: 1,
-    color: '#b42318',
-    padding: 10,
-    borderRadius: 8,
+    color: bioColors.dangerText,
+    padding: 12,
+    borderRadius: 14,
     marginBottom: 8,
     fontSize: 14,
   },
   primaryBtn: {
-    backgroundColor: '#175cd3',
-    borderRadius: 10,
+    backgroundColor: bioColors.buttonBg,
+    borderColor: bioColors.buttonBorder,
+    borderWidth: 1,
+    borderRadius: 9999,
     paddingVertical: 16,
     alignItems: 'center',
     marginTop: 22,
@@ -158,9 +187,9 @@ const styles = StyleSheet.create({
     opacity: 0.65,
   },
   primaryBtnText: {
-    color: '#ffffff',
+    color: bioColors.textPrimary,
     fontSize: 17,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   linkBtn: {
     marginTop: 18,
@@ -168,7 +197,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   linkText: {
-    color: '#175cd3',
+    color: bioColors.cyan,
     fontSize: 15,
     fontWeight: '600',
   },

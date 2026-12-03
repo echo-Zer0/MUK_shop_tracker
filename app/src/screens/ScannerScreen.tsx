@@ -17,7 +17,12 @@ import {
 import {v4 as uuidv4} from 'uuid';
 import {getApiErrorMessage, isNetworkError} from '../api/client';
 import {verifyQrApi} from '../api/visits';
+import {
+  BiomimeticBackdrop,
+  OrganicIconOrb,
+} from '../components/BiomimeticBackdrop';
 import {QR_PREFIX} from '../config';
+import {bioColors} from '../theme/biomimetic';
 import {RootStackParamList} from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Scanner'>;
@@ -103,21 +108,27 @@ export function ScannerScreen({navigation}: Props) {
   if (!hasPermission) {
     return (
       <View style={styles.centerBox}>
-        <Text style={styles.title}>Camera Access Required</Text>
-        <Text style={styles.desc}>
-          Camera permission is needed to scan the shop&apos;s QR code before
-          recording a visit.
-        </Text>
-        <TouchableOpacity
-          style={styles.primaryBtn}
-          onPress={async () => {
-            const granted = await requestPermission();
-            if (!granted) {
-              Linking.openSettings().catch(() => undefined);
-            }
-          }}>
-          <Text style={styles.primaryBtnText}>Allow Camera</Text>
-        </TouchableOpacity>
+        <BiomimeticBackdrop />
+        <View style={styles.permissionCard}>
+          <OrganicIconOrb size={40} />
+          <Text style={styles.title}>Camera Access Required</Text>
+          <Text style={styles.desc}>
+            Camera permission is needed to scan the shop&apos;s QR code before
+            recording a visit.
+          </Text>
+          <TouchableOpacity
+            style={styles.primaryBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Allow Camera"
+            onPress={async () => {
+              const granted = await requestPermission();
+              if (!granted) {
+                Linking.openSettings().catch(() => undefined);
+              }
+            }}>
+            <Text style={styles.primaryBtnText}>Allow Camera</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     );
   }
@@ -125,10 +136,13 @@ export function ScannerScreen({navigation}: Props) {
   if (!device) {
     return (
       <View style={styles.centerBox}>
-        <Text style={styles.title}>No Back Camera Found</Text>
-        <Text style={styles.desc}>
-          Could not initialize the device camera for QR scanning.
-        </Text>
+        <BiomimeticBackdrop />
+        <View style={styles.permissionCard}>
+          <Text style={styles.title}>No Back Camera Found</Text>
+          <Text style={styles.desc}>
+            Could not initialize the device camera for QR scanning.
+          </Text>
+        </View>
       </View>
     );
   }
@@ -153,7 +167,7 @@ export function ScannerScreen({navigation}: Props) {
 
       {verifying ? (
         <View style={styles.overlayBottom}>
-          <ActivityIndicator color="#ffffff" size="large" />
+          <ActivityIndicator color={bioColors.cyan} size="large" />
           <Text style={styles.verifyingText}>Verifying shop QR...</Text>
         </View>
       ) : !scanningActive ? (
@@ -161,6 +175,8 @@ export function ScannerScreen({navigation}: Props) {
           {offlineToken ? (
             <TouchableOpacity
               style={styles.primaryBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Record Offline Anyway"
               onPress={() =>
                 openRecorder({
                   qrToken: offlineToken,
@@ -174,6 +190,8 @@ export function ScannerScreen({navigation}: Props) {
           ) : null}
           <TouchableOpacity
             style={styles.secondaryBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Scan Again"
             onPress={() => {
               setStatusError(null);
               setOfflineToken(null);
@@ -193,10 +211,18 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     padding: 24,
-    backgroundColor: '#f4f6f9',
+    backgroundColor: bioColors.deep,
   },
-  title: {fontSize: 20, fontWeight: '700', color: '#1b2430', marginBottom: 8},
-  desc: {fontSize: 15, color: '#5b6778', marginBottom: 20},
+  permissionCard: {
+    backgroundColor: bioColors.cardBg,
+    borderColor: bioColors.cardBorder,
+    borderWidth: 1,
+    borderRadius: 24,
+    padding: 24,
+    gap: 12,
+  },
+  title: {fontSize: 20, fontWeight: '600', color: bioColors.textPrimary},
+  desc: {fontSize: 15, color: bioColors.textMuted, marginBottom: 8},
   overlayTop: {
     position: 'absolute',
     top: 24,
@@ -205,22 +231,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   overlayTitle: {
-    backgroundColor: 'rgba(0,0,0,0.65)',
-    color: '#ffffff',
+    backgroundColor: 'rgba(0, 30, 60, 0.85)',
+    borderColor: bioColors.buttonBorder,
+    borderWidth: 1,
+    color: bioColors.textPrimary,
     fontSize: 16,
-    fontWeight: '700',
-    paddingHorizontal: 16,
+    fontWeight: '600',
+    paddingHorizontal: 18,
     paddingVertical: 10,
-    borderRadius: 10,
+    borderRadius: 9999,
   },
   errorBanner: {
     marginTop: 12,
-    backgroundColor: '#b42318',
-    paddingHorizontal: 14,
+    backgroundColor: 'rgba(72, 12, 20, 0.92)',
+    borderColor: bioColors.dangerBorder,
+    borderWidth: 1,
+    paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 8,
+    borderRadius: 16,
   },
-  errorText: {color: '#ffffff', fontWeight: '600', textAlign: 'center'},
+  errorText: {
+    color: bioColors.dangerText,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
   overlayBottom: {
     position: 'absolute',
     bottom: 32,
@@ -229,23 +263,35 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   verifyingText: {
-    color: '#ffffff',
+    color: bioColors.textPrimary,
     textAlign: 'center',
     fontWeight: '600',
     marginTop: 8,
   },
   primaryBtn: {
-    backgroundColor: '#175cd3',
-    borderRadius: 10,
+    backgroundColor: bioColors.buttonBg,
+    borderColor: bioColors.buttonBorder,
+    borderWidth: 1,
+    borderRadius: 9999,
     paddingVertical: 16,
     alignItems: 'center',
   },
-  primaryBtnText: {color: '#ffffff', fontSize: 16, fontWeight: '700'},
+  primaryBtnText: {
+    color: bioColors.textPrimary,
+    fontSize: 16,
+    fontWeight: '600',
+  },
   secondaryBtn: {
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
+    backgroundColor: 'rgba(0, 30, 60, 0.9)',
+    borderColor: bioColors.secondaryBorder,
+    borderWidth: 1,
+    borderRadius: 9999,
     paddingVertical: 16,
     alignItems: 'center',
   },
-  secondaryBtnText: {color: '#1b2430', fontSize: 16, fontWeight: '700'},
+  secondaryBtnText: {
+    color: bioColors.textPrimary,
+    fontSize: 16,
+    fontWeight: '600',
+  },
 });

@@ -17,10 +17,15 @@ import {
 } from '../api/auth';
 import {getApiErrorMessage} from '../api/client';
 import {
+  BiomimeticBackdrop,
+  OrganicIconOrb,
+} from '../components/BiomimeticBackdrop';
+import {
   clearResetState,
   getResetState,
   saveResetState,
 } from '../services/secureStore';
+import {bioColors} from '../theme/biomimetic';
 import {ResetStatusValue, RootStackParamList} from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ForgotPassword'>;
@@ -133,179 +138,233 @@ export function ForgotPasswordScreen({navigation}: Props) {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.card}>
-        <Text style={styles.title}>Reset Password</Text>
+    <View style={styles.screen}>
+      <BiomimeticBackdrop />
+      <ScrollView contentContainerStyle={styles.container}>
+        <View style={styles.card}>
+          <View style={styles.headerRow}>
+            <OrganicIconOrb size={36} />
+            <Text style={styles.title}>Reset Password</Text>
+          </View>
 
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
-        {info ? <Text style={styles.infoText}>{info}</Text> : null}
+          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+          {info ? <Text style={styles.infoText}>{info}</Text> : null}
 
-        {!resetToken ? (
-          <>
-            <Text style={styles.muted}>
-              Enter your account email to submit a reset request for admin
-              approval.
-            </Text>
-            <Text style={styles.label}>Email</Text>
-            <TextInput
-              style={styles.input}
-              value={email}
-              onChangeText={setEmail}
-              placeholder="rahim@demo.local"
-              autoCapitalize="none"
-              keyboardType="email-address"
-            />
-            <TouchableOpacity
-              style={[styles.primaryBtn, loading && styles.disabledBtn]}
-              onPress={handleRequestReset}
-              disabled={loading}>
-              {loading ? (
-                <ActivityIndicator color="#ffffff" />
-              ) : (
-                <Text style={styles.primaryBtnText}>Request Reset</Text>
-              )}
-            </TouchableOpacity>
-          </>
-        ) : (
-          <>
-            <Text style={styles.muted}>Account: {email}</Text>
-            <View style={styles.statusBox}>
-              <Text style={styles.statusLabel}>Current Status:</Text>
-              <Text style={styles.statusValue}>
-                {(status ?? 'pending').toUpperCase()}
+          {!resetToken ? (
+            <>
+              <Text style={styles.muted}>
+                Enter your account email to submit a reset request for admin
+                approval.
               </Text>
-            </View>
-
-            <TouchableOpacity
-              style={styles.secondaryBtn}
-              onPress={() => checkStatus()}
-              disabled={loading}>
-              <Text style={styles.secondaryBtnText}>
-                {loading ? 'Checking...' : 'Refresh Status'}
-              </Text>
-            </TouchableOpacity>
-
-            {status === 'approved' ? (
-              <View style={styles.resetForm}>
-                <Text style={styles.label}>New Password (min 8 chars)</Text>
-                <TextInput
-                  style={styles.input}
-                  value={newPassword}
-                  onChangeText={setNewPassword}
-                  secureTextEntry
-                  placeholder="Enter new password"
-                />
-                <Text style={styles.label}>Confirm Password</Text>
-                <TextInput
-                  style={styles.input}
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                  secureTextEntry
-                  placeholder="Confirm new password"
-                />
-                <TouchableOpacity
-                  style={[styles.primaryBtn, loading && styles.disabledBtn]}
-                  onPress={handleSetNewPassword}
-                  disabled={loading}>
-                  <Text style={styles.primaryBtnText}>Set New Password</Text>
-                </TouchableOpacity>
+              <Text style={styles.label}>Email</Text>
+              <TextInput
+                style={styles.input}
+                value={email}
+                onChangeText={setEmail}
+                placeholder="rahim@demo.local"
+                placeholderTextColor={bioColors.placeholder}
+                autoCapitalize="none"
+                keyboardType="email-address"
+                accessibilityLabel="Email address"
+              />
+              <TouchableOpacity
+                style={[styles.primaryBtn, loading && styles.disabledBtn]}
+                onPress={handleRequestReset}
+                disabled={loading}
+                accessibilityRole="button"
+                accessibilityLabel="Request Password Reset">
+                {loading ? (
+                  <ActivityIndicator color={bioColors.textPrimary} />
+                ) : (
+                  <Text style={styles.primaryBtnText}>Request Reset</Text>
+                )}
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <Text style={styles.muted}>Account: {email}</Text>
+              <View style={styles.statusBox}>
+                <Text style={styles.statusLabel}>Current Status</Text>
+                <View style={styles.statusPill}>
+                  <Text style={styles.statusValue}>
+                    {(status ?? 'pending').toUpperCase()}
+                  </Text>
+                </View>
               </View>
-            ) : null}
 
-            <TouchableOpacity
-              style={styles.linkBtn}
-              onPress={handleStartOver}>
-              <Text style={styles.linkText}>Request Again / Use Another Email</Text>
-            </TouchableOpacity>
-          </>
-        )}
-      </View>
-    </ScrollView>
+              <TouchableOpacity
+                style={styles.secondaryBtn}
+                onPress={() => checkStatus()}
+                disabled={loading}
+                accessibilityRole="button"
+                accessibilityLabel="Refresh Reset Status">
+                <Text style={styles.secondaryBtnText}>
+                  {loading ? 'Checking...' : 'Refresh Status'}
+                </Text>
+              </TouchableOpacity>
+
+              {status === 'approved' ? (
+                <View style={styles.resetForm}>
+                  <Text style={styles.label}>New Password (min 8 chars)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={newPassword}
+                    onChangeText={setNewPassword}
+                    secureTextEntry
+                    placeholder="Enter new password"
+                    placeholderTextColor={bioColors.placeholder}
+                    accessibilityLabel="New password"
+                  />
+                  <Text style={styles.label}>Confirm Password</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={confirmPassword}
+                    onChangeText={setConfirmPassword}
+                    secureTextEntry
+                    placeholder="Confirm new password"
+                    placeholderTextColor={bioColors.placeholder}
+                    accessibilityLabel="Confirm new password"
+                  />
+                  <TouchableOpacity
+                    style={[styles.primaryBtn, loading && styles.disabledBtn]}
+                    onPress={handleSetNewPassword}
+                    disabled={loading}
+                    accessibilityRole="button"
+                    accessibilityLabel="Set New Password">
+                    <Text style={styles.primaryBtnText}>Set New Password</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+
+              <TouchableOpacity
+                style={styles.linkBtn}
+                onPress={handleStartOver}
+                accessibilityRole="button"
+                accessibilityLabel="Request Again or Use Another Email">
+                <Text style={styles.linkText}>
+                  Request Again / Use Another Email
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: {flex: 1, backgroundColor: bioColors.deep},
   container: {
     flexGrow: 1,
-    backgroundColor: '#f4f6f9',
     padding: 20,
     justifyContent: 'center',
   },
   card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    padding: 20,
+    backgroundColor: bioColors.cardBg,
+    borderRadius: 24,
+    padding: 22,
     borderWidth: 1,
-    borderColor: '#dce2eb',
+    borderColor: bioColors.cardBorder,
   },
-  title: {fontSize: 22, fontWeight: '700', color: '#1b2430', marginBottom: 10},
-  muted: {fontSize: 14, color: '#5b6778', marginBottom: 12},
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 12,
+  },
+  title: {fontSize: 22, fontWeight: '600', color: bioColors.textPrimary},
+  muted: {fontSize: 14, color: bioColors.textMuted, marginBottom: 12},
   label: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#1b2430',
+    color: bioColors.textPrimary,
     marginTop: 12,
     marginBottom: 6,
   },
   input: {
     borderWidth: 1,
-    borderColor: '#cbd3df',
-    borderRadius: 8,
+    borderColor: bioColors.inputBorder,
+    borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 16,
-    color: '#1b2430',
+    color: bioColors.textPrimary,
+    backgroundColor: bioColors.inputBg,
   },
   statusBox: {
-    backgroundColor: '#eff8ff',
-    borderColor: '#b2ddff',
+    backgroundColor: bioColors.infoBg,
+    borderColor: bioColors.infoBorder,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 16,
     padding: 14,
     marginBottom: 12,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  statusLabel: {fontSize: 15, color: '#1b2430', fontWeight: '600'},
-  statusValue: {fontSize: 15, color: '#175cd3', fontWeight: '700'},
-  resetForm: {marginTop: 14, borderTopWidth: 1, borderTopColor: '#e4e7ec', paddingTop: 10},
+  statusLabel: {fontSize: 15, color: bioColors.textPrimary, fontWeight: '600'},
+  statusPill: {
+    backgroundColor: bioColors.badgeBg,
+    borderColor: bioColors.badgeBorder,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 9999,
+  },
+  statusValue: {fontSize: 13, color: bioColors.badgeText, fontWeight: '700'},
+  resetForm: {
+    marginTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: bioColors.cardBorder,
+    paddingTop: 10,
+  },
   primaryBtn: {
-    backgroundColor: '#175cd3',
-    borderRadius: 10,
+    backgroundColor: bioColors.buttonBg,
+    borderColor: bioColors.buttonBorder,
+    borderWidth: 1,
+    borderRadius: 9999,
     paddingVertical: 16,
     alignItems: 'center',
     marginTop: 18,
   },
   disabledBtn: {opacity: 0.65},
-  primaryBtnText: {color: '#ffffff', fontSize: 16, fontWeight: '700'},
+  primaryBtnText: {
+    color: bioColors.textPrimary,
+    fontSize: 16,
+    fontWeight: '600',
+  },
   secondaryBtn: {
     borderWidth: 1,
-    borderColor: '#cbd3df',
-    borderRadius: 10,
+    borderColor: bioColors.secondaryBorder,
+    borderRadius: 9999,
     paddingVertical: 14,
     alignItems: 'center',
-    backgroundColor: '#ffffff',
+    backgroundColor: bioColors.secondaryBg,
   },
-  secondaryBtnText: {color: '#1b2430', fontSize: 15, fontWeight: '600'},
+  secondaryBtnText: {
+    color: bioColors.textPrimary,
+    fontSize: 15,
+    fontWeight: '600',
+  },
   linkBtn: {marginTop: 18, alignItems: 'center', paddingVertical: 8},
-  linkText: {color: '#175cd3', fontSize: 14, fontWeight: '600'},
+  linkText: {color: bioColors.cyan, fontSize: 14, fontWeight: '600'},
   errorText: {
-    backgroundColor: '#fef3f2',
-    borderColor: '#fda29b',
+    backgroundColor: bioColors.dangerBg,
+    borderColor: bioColors.dangerBorder,
     borderWidth: 1,
-    color: '#b42318',
-    padding: 10,
-    borderRadius: 8,
+    color: bioColors.dangerText,
+    padding: 12,
+    borderRadius: 14,
     marginBottom: 10,
   },
   infoText: {
-    backgroundColor: '#eff8ff',
-    borderColor: '#b2ddff',
+    backgroundColor: bioColors.infoBg,
+    borderColor: bioColors.infoBorder,
     borderWidth: 1,
-    color: '#175cd3',
-    padding: 10,
-    borderRadius: 8,
+    color: bioColors.infoText,
+    padding: 12,
+    borderRadius: 14,
     marginBottom: 10,
   },
 });

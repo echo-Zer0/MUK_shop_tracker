@@ -7,11 +7,13 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import {BiomimeticBackdrop} from '../components/BiomimeticBackdrop';
 import {
   discardQueuedItem,
   processQueue,
   subscribeQueue,
 } from '../services/queue';
+import {bioColors} from '../theme/biomimetic';
 import {QueueItem} from '../types';
 
 export function PendingUploadsScreen() {
@@ -50,10 +52,13 @@ export function PendingUploadsScreen() {
 
   return (
     <View style={styles.container}>
+      <BiomimeticBackdrop />
       <TouchableOpacity
         style={[styles.retryBtn, retrying && styles.disabledBtn]}
         onPress={handleRetryAll}
-        disabled={retrying}>
+        disabled={retrying}
+        accessibilityRole="button"
+        accessibilityLabel="Retry Pending Uploads">
         <Text style={styles.retryBtnText}>
           {retrying ? 'Uploading...' : 'Retry Pending Uploads'}
         </Text>
@@ -70,15 +75,23 @@ export function PendingUploadsScreen() {
           <View style={styles.card}>
             <View style={styles.rowTop}>
               <Text style={styles.shopName}>{item.shop_name}</Text>
-              <Text
+              <View
                 style={[
-                  styles.status,
+                  styles.statusBadge,
                   item.status === 'failed'
-                    ? styles.statusFail
-                    : styles.statusPending,
+                    ? styles.statusFailBg
+                    : styles.statusPendingBg,
                 ]}>
-                {item.status.toUpperCase()}
-              </Text>
+                <Text
+                  style={[
+                    styles.status,
+                    item.status === 'failed'
+                      ? styles.statusFail
+                      : styles.statusPending,
+                  ]}>
+                  {item.status.toUpperCase()}
+                </Text>
+              </View>
             </View>
             <Text style={styles.meta}>
               Captured: {new Date(item.recorded_at_client).toLocaleString()} ·{' '}
@@ -90,7 +103,9 @@ export function PendingUploadsScreen() {
 
             <TouchableOpacity
               style={styles.discardBtn}
-              onPress={() => handleDiscard(item)}>
+              onPress={() => handleDiscard(item)}
+              accessibilityRole="button"
+              accessibilityLabel={`Discard upload for ${item.shop_name}`}>
               <Text style={styles.discardText}>Discard</Text>
             </TouchableOpacity>
           </View>
@@ -101,50 +116,76 @@ export function PendingUploadsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: '#f4f6f9', padding: 16},
+  container: {flex: 1, backgroundColor: bioColors.deep, padding: 16},
   retryBtn: {
-    backgroundColor: '#175cd3',
-    borderRadius: 10,
+    backgroundColor: bioColors.buttonBg,
+    borderColor: bioColors.buttonBorder,
+    borderWidth: 1.5,
+    borderRadius: 9999,
     paddingVertical: 15,
     alignItems: 'center',
     marginBottom: 14,
   },
   disabledBtn: {opacity: 0.65},
-  retryBtnText: {color: '#ffffff', fontSize: 16, fontWeight: '700'},
+  retryBtnText: {
+    color: bioColors.textPrimary,
+    fontSize: 16,
+    fontWeight: '600',
+  },
   listContent: {gap: 12},
   emptyText: {
     textAlign: 'center',
     marginTop: 40,
     fontSize: 15,
-    color: '#5b6778',
+    color: bioColors.textMuted,
   },
   card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
-    padding: 15,
+    backgroundColor: bioColors.cardBg,
+    borderRadius: 24,
+    padding: 16,
     borderWidth: 1,
-    borderColor: '#dce2eb',
+    borderColor: bioColors.cardBorder,
   },
   rowTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
   },
-  shopName: {fontSize: 16, fontWeight: '700', color: '#1b2430', flex: 1},
-  status: {fontSize: 12, fontWeight: '700'},
-  statusFail: {color: '#b42318'},
-  statusPending: {color: '#b54708'},
-  meta: {fontSize: 13, color: '#5b6778', marginTop: 6},
-  errMsg: {fontSize: 13, color: '#b42318', marginTop: 6},
+  shopName: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: bioColors.textPrimary,
+    flex: 1,
+  },
+  statusBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 9999,
+    borderWidth: 1,
+  },
+  statusFailBg: {
+    backgroundColor: bioColors.dangerBg,
+    borderColor: bioColors.dangerBorder,
+  },
+  statusPendingBg: {
+    backgroundColor: bioColors.badgeBg,
+    borderColor: bioColors.badgeBorder,
+  },
+  status: {fontSize: 11, fontWeight: '700'},
+  statusFail: {color: bioColors.dangerText},
+  statusPending: {color: bioColors.badgeText},
+  meta: {fontSize: 13, color: bioColors.textMuted, marginTop: 6},
+  errMsg: {fontSize: 13, color: bioColors.dangerText, marginTop: 6},
   discardBtn: {
     marginTop: 12,
     alignSelf: 'flex-start',
     borderWidth: 1,
-    borderColor: '#fda29b',
-    backgroundColor: '#fef3f2',
-    borderRadius: 8,
-    paddingHorizontal: 14,
+    borderColor: bioColors.dangerBorder,
+    backgroundColor: bioColors.dangerBg,
+    borderRadius: 9999,
+    paddingHorizontal: 16,
     paddingVertical: 8,
   },
-  discardText: {color: '#b42318', fontWeight: '700', fontSize: 13},
+  discardText: {color: bioColors.dangerText, fontWeight: '600', fontSize: 13},
 });

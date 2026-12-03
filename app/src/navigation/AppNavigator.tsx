@@ -4,6 +4,7 @@ import {NavigationContainer} from '@react-navigation/native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {getMeApi} from '../api/auth';
 import {isNetworkError, setOnUnauthorized} from '../api/client';
+import {BiomimeticBackdrop} from '../components/BiomimeticBackdrop';
 import {ForgotPasswordScreen} from '../screens/ForgotPasswordScreen';
 import {HomeScreen} from '../screens/HomeScreen';
 import {LoginScreen} from '../screens/LoginScreen';
@@ -16,6 +17,7 @@ import {
   getSavedEmployee,
   saveAuthSession,
 } from '../services/secureStore';
+import {bioColors} from '../theme/biomimetic';
 import {Employee, RootStackParamList} from '../types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -70,14 +72,21 @@ export function AppNavigator() {
   if (booting) {
     return (
       <View style={styles.bootCenter}>
-        <ActivityIndicator size="large" color="#175cd3" />
+        <BiomimeticBackdrop />
+        <ActivityIndicator size="large" color={bioColors.cyan} />
       </View>
     );
   }
 
   return (
     <NavigationContainer>
-      <Stack.Navigator>
+      <Stack.Navigator
+        screenOptions={{
+          headerStyle: {backgroundColor: bioColors.deep},
+          headerTintColor: bioColors.textPrimary,
+          headerTitleStyle: {fontWeight: '600'},
+          contentStyle: {backgroundColor: bioColors.deep},
+        }}>
         {isAuthenticated ? (
           <>
             <Stack.Screen name="Home" options={{title: 'Shop Visit Tracker'}}>
@@ -136,6 +145,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f4f6f9',
+    backgroundColor: bioColors.deep,
   },
 });

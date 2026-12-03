@@ -8,6 +8,10 @@ import {
   View,
 } from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
+import {
+  BiomimeticBackdrop,
+  OrganicIconOrb,
+} from '../components/BiomimeticBackdrop';
 import {MAX_RECORDING_SECONDS, MIN_RECORDING_SECONDS} from '../config';
 import {captureGpsBestEffort, GpsCoords} from '../services/location';
 import {enqueueVisit} from '../services/queue';
@@ -20,6 +24,7 @@ import {
   stopAudioPlayback,
   stopAudioRecording,
 } from '../services/recorder';
+import {bioColors} from '../theme/biomimetic';
 import {RootStackParamList} from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Recorder'>;
@@ -222,9 +227,15 @@ export function RecorderScreen({route, navigation}: Props) {
 
   return (
     <View style={styles.container}>
+      <BiomimeticBackdrop />
       <View style={styles.shopCard}>
-        <Text style={styles.shopName}>{shopName}</Text>
-        <Text style={styles.shopMeta}>{shopLocation}</Text>
+        <View style={styles.shopHeader}>
+          <OrganicIconOrb size={34} />
+          <View style={styles.shopTextWrap}>
+            <Text style={styles.shopName}>{shopName}</Text>
+            <Text style={styles.shopMeta}>{shopLocation}</Text>
+          </View>
+        </View>
         {managerName ? (
           <Text style={styles.shopMeta}>Manager: {managerName}</Text>
         ) : null}
@@ -258,13 +269,17 @@ export function RecorderScreen({route, navigation}: Props) {
         {isRecording ? (
           <TouchableOpacity
             style={styles.stopBtn}
-            onPress={handleStopRecording}>
+            onPress={handleStopRecording}
+            accessibilityRole="button"
+            accessibilityLabel="Stop Recording">
             <Text style={styles.btnTextWhite}>Stop Recording</Text>
           </TouchableOpacity>
         ) : !audioPath ? (
           <TouchableOpacity
             style={styles.recordBtn}
-            onPress={handleStartRecording}>
+            onPress={handleStartRecording}
+            accessibilityRole="button"
+            accessibilityLabel="Start Recording">
             <Text style={styles.btnTextWhite}>Start Recording</Text>
           </TouchableOpacity>
         ) : (
@@ -272,24 +287,30 @@ export function RecorderScreen({route, navigation}: Props) {
             <View style={styles.row}>
               <TouchableOpacity
                 style={[styles.secondaryBtn, styles.halfBtn]}
-                onPress={handleTogglePlayback}>
-                <Text style={styles.btnTextDark}>
+                onPress={handleTogglePlayback}
+                accessibilityRole="button"
+                accessibilityLabel={isPlaying ? 'Stop Playback' : 'Play Back'}>
+                <Text style={styles.btnTextWhite}>
                   {isPlaying ? 'Stop Playback' : 'Play Back'}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.secondaryBtn, styles.halfBtn]}
-                onPress={handleReRecord}>
-                <Text style={styles.btnTextDark}>Re-record</Text>
+                onPress={handleReRecord}
+                accessibilityRole="button"
+                accessibilityLabel="Re-record">
+                <Text style={styles.btnTextWhite}>Re-record</Text>
               </TouchableOpacity>
             </View>
 
             <TouchableOpacity
               style={[styles.submitBtn, !canSubmit && styles.disabledBtn]}
               onPress={handleSubmit}
-              disabled={!canSubmit}>
+              disabled={!canSubmit}
+              accessibilityRole="button"
+              accessibilityLabel="Submit Visit">
               {submitting ? (
-                <ActivityIndicator color="#ffffff" />
+                <ActivityIndicator color={bioColors.textPrimary} />
               ) : (
                 <Text style={styles.btnTextWhite}>Submit Visit</Text>
               )}
@@ -302,74 +323,90 @@ export function RecorderScreen({route, navigation}: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: '#f4f6f9', padding: 20},
+  container: {flex: 1, backgroundColor: bioColors.deep, padding: 20},
   shopCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    padding: 16,
+    backgroundColor: bioColors.cardBg,
+    borderRadius: 24,
+    padding: 18,
     borderWidth: 1,
-    borderColor: '#dce2eb',
+    borderColor: bioColors.cardBorder,
     marginBottom: 20,
   },
-  shopName: {fontSize: 20, fontWeight: '700', color: '#1b2430'},
-  shopMeta: {fontSize: 14, color: '#5b6778', marginTop: 4},
+  shopHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 4,
+  },
+  shopTextWrap: {flex: 1},
+  shopName: {fontSize: 20, fontWeight: '600', color: bioColors.textPrimary},
+  shopMeta: {fontSize: 14, color: bioColors.textMuted, marginTop: 3},
   gpsBadge: {
     marginTop: 10,
     fontSize: 13,
     fontWeight: '600',
-    color: '#175cd3',
+    color: bioColors.cyan,
   },
   timerCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
+    backgroundColor: bioColors.cardBg,
+    borderRadius: 24,
     padding: 28,
     borderWidth: 1,
-    borderColor: '#dce2eb',
+    borderColor: bioColors.cardBorder,
     alignItems: 'center',
     marginBottom: 18,
   },
-  countdown: {fontSize: 44, fontWeight: '800', color: '#1b2430'},
-  timerHint: {fontSize: 14, color: '#5b6778', marginTop: 6},
+  countdown: {fontSize: 44, fontWeight: '700', color: bioColors.cyan},
+  timerHint: {fontSize: 14, color: bioColors.textMuted, marginTop: 6},
   errorText: {
-    backgroundColor: '#fef3f2',
-    borderColor: '#fda29b',
+    backgroundColor: bioColors.dangerBg,
+    borderColor: bioColors.dangerBorder,
     borderWidth: 1,
-    color: '#b42318',
+    color: bioColors.dangerText,
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 14,
     marginBottom: 14,
   },
   controls: {gap: 12},
   row: {flexDirection: 'row', gap: 12},
   halfBtn: {flex: 1},
   recordBtn: {
-    backgroundColor: '#b42318',
-    borderRadius: 12,
+    backgroundColor: bioColors.badgeBg,
+    borderColor: bioColors.blush,
+    borderWidth: 1.5,
+    borderRadius: 9999,
     paddingVertical: 20,
     alignItems: 'center',
   },
   stopBtn: {
-    backgroundColor: '#1b2430',
-    borderRadius: 12,
+    backgroundColor: bioColors.dangerBg,
+    borderColor: bioColors.dangerBorder,
+    borderWidth: 1.5,
+    borderRadius: 9999,
     paddingVertical: 20,
     alignItems: 'center',
   },
   secondaryBtn: {
-    backgroundColor: '#ffffff',
+    backgroundColor: bioColors.secondaryBg,
     borderWidth: 1,
-    borderColor: '#cbd3df',
-    borderRadius: 10,
+    borderColor: bioColors.secondaryBorder,
+    borderRadius: 9999,
     paddingVertical: 16,
     alignItems: 'center',
   },
   submitBtn: {
-    backgroundColor: '#175cd3',
-    borderRadius: 12,
+    backgroundColor: bioColors.buttonBg,
+    borderColor: bioColors.buttonBorder,
+    borderWidth: 1.5,
+    borderRadius: 9999,
     paddingVertical: 18,
     alignItems: 'center',
     marginTop: 6,
   },
   disabledBtn: {opacity: 0.5},
-  btnTextWhite: {color: '#ffffff', fontSize: 17, fontWeight: '700'},
-  btnTextDark: {color: '#1b2430', fontSize: 15, fontWeight: '700'},
+  btnTextWhite: {
+    color: bioColors.textPrimary,
+    fontSize: 16,
+    fontWeight: '600',
+  },
 });

@@ -7,11 +7,20 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+  <div class="bio-bg" aria-hidden="true">
+    <div class="cell cell-top-right"></div>
+    <div class="cell cell-bottom-left"></div>
+    <div class="cell cell-mid"></div>
+  </div>
+
   <header class="topbar">
     <div class="container topbar-inner">
-      <a class="brand" href="{{ url_for('admin.dashboard') }}">Shop Visit Tracker</a>
+      <a class="brand brand-wrap" href="{{ url_for('admin.dashboard') }}">
+        <span class="icon" aria-hidden="true"></span>
+        <span>Shop Visit Tracker</span>
+      </a>
       {% if current_admin %}
-      <nav class="nav">
+      <nav class="nav" aria-label="Main navigation">
         <a href="{{ url_for('admin.dashboard') }}">Dashboard</a>
         <a href="{{ url_for('admin.visits_list') }}">Visits</a>
         <a href="{{ url_for('admin.shops_list') }}">Shops</a>
