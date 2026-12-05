@@ -37,8 +37,8 @@ from shoptracker.services.admins import (
 from shoptracker.services.geo import is_valid_lat_lng
 from shoptracker.services.imports import (
     ImportErrorDetail,
-    confirm_shop_import,
-    preview_shop_import,
+    confirm_dsr_csv_import,
+    preview_dsr_csv_import,
 )
 from shoptracker.services.qr import render_shop_qr_png
 from shoptracker.services.timeutil import (
@@ -120,6 +120,19 @@ def _parse_shop_form(form) -> tuple[dict | None, str | None]:
             if radius_m <= 0 or radius_m > 50000:
                 return None, "Radius must be between 1 and 50000 meters."
         data["radius_m"] = radius_m
+
+    if "dsr_id" in form:
+        raw_dsr = (form.get("dsr_id") or "").strip()
+        if raw_dsr:
+            try:
+                dsr_id = int(raw_dsr)
+            except ValueError:
+                return None, "Invalid DSR selection."
+            if db.session.get(Employee, dsr_id) is None:
+                return None, "Selected DSR was not found."
+            data["dsr_id"] = dsr_id
+        else:
+            data["dsr_id"] = None
 
     return data, None
 
@@ -323,12 +336,13 @@ def admin_toggle(admin_id: int):
 @require_admin
 def shops_list():
     """List shops or create a new shop."""
+    dsrs = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
     if request.method == "POST":
         parsed, err = _parse_shop_form(request.form)
         if err:
             flash(err, "error")
             shops = Shop.query.order_by(Shop.is_active.desc(), Shop.shop_name.asc()).all()
-            return render_template("shops/list.html", shops=shops), 400
+            return render_template("shops/list.html", shops=shops, dsrs=dsrs), 400
 
         shop = Shop(
             **parsed,
@@ -342,7 +356,7 @@ def shops_list():
         return redirect(url_for("admin.shop_detail", shop_id=shop.id))
 
     shops = Shop.query.order_by(Shop.is_active.desc(), Shop.shop_name.asc()).all()
-    return render_template("shops/list.html", shops=shops)
+    return render_template("shops/list.html", shops=shops, dsrs=dsrs)
 
 
 @admin_bp.get("/shops/qr-print")
@@ -353,48 +367,53 @@ def shops_qr_print():
     return render_template("shops/qr_print.html", shops=shops)
 
 
-@admin_bp.route("/shops/import-json", methods=["GET", "POST"])
+@admin_bp.route("/dsrs/import-csv", methods=["GET", "POST"])
+@admin_bp.route("/shops/import-csv", methods=["GET", "POST"])
 @require_admin
-def shops_import_json():
-    """Step 1 of atomic bulk JSON shop import: validate and preview."""
+def dsrs_import_csv():
+    """Step 1 of atomic bulk CSV DSR + shop import: validate and preview."""
     preview = None
-    raw_json = ""
+    raw_csv = ""
 
     if request.method == "POST":
-        uploaded = request.files.get("json_file")
+        uploaded = request.files.get("csv_file")
         if uploaded and uploaded.filename:
-            raw_json = uploaded.read().decode("utf-8", errors="replace")
+            raw_csv = uploaded.read().decode("utf-8", errors="replace")
         else:
-            raw_json = request.form.get("json_text", "")
+            raw_csv = request.form.get("csv_text", "")
 
         try:
-            preview = preview_shop_import(raw_json, g.current_admin.id)
+            preview = preview_dsr_csv_import(raw_csv, g.current_admin.id)
         except ImportErrorDetail as err:
             flash(str(err), "error")
             return render_template(
-                "shops/import_json.html", preview=None, raw_json=raw_json
+                "dsrs/import_csv.html", preview=None, raw_csv=raw_csv
             ), 400
 
-    return render_template("shops/import_json.html", preview=preview, raw_json=raw_json)
+    return render_template("dsrs/import_csv.html", preview=preview, raw_csv=raw_csv)
 
 
-@admin_bp.post("/shops/import-json/confirm")
+@admin_bp.post("/dsrs/import-csv/confirm")
+@admin_bp.post("/shops/import-csv/confirm")
 @require_admin
-def shops_import_confirm():
-    """Step 2 of atomic bulk JSON shop import: insert all validated rows."""
+def dsrs_import_confirm():
+    """Step 2 of atomic bulk CSV DSR + shop import: insert all validated rows."""
     import_id = (request.form.get("import_id") or "").strip()
     if not import_id:
         flash("Missing import preview ID.", "error")
-        return redirect(url_for("admin.shops_import_json"))
+        return redirect(url_for("admin.dsrs_import_csv"))
 
     try:
-        inserted = confirm_shop_import(import_id, g.current_admin.id)
+        result = confirm_dsr_csv_import(import_id, g.current_admin.id)
     except ImportErrorDetail as err:
         flash(str(err), "error")
-        return redirect(url_for("admin.shops_import_json")), 400
+        return redirect(url_for("admin.dsrs_import_csv")), 400
 
-    flash(f"Successfully imported {inserted} shop(s).", "success")
-    return redirect(url_for("admin.shops_list"))
+    flash(
+        f"Imported {result['dsrs_created']} new DSR(s) and {result['shops_created']} shop(s).",
+        "success",
+    )
+    return redirect(url_for("admin.employees_list"))
 
 
 @admin_bp.route("/shops/<int:shop_id>", methods=["GET", "POST"])
@@ -405,6 +424,7 @@ def shop_detail(shop_id: int):
     if shop is None:
         abort(404)
 
+    dsrs = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
     if request.method == "POST":
         parsed, err = _parse_shop_form(request.form)
         if err:
@@ -415,7 +435,12 @@ def shop_detail(shop_id: int):
                 .limit(20)
                 .all()
             )
-            return render_template("shops/detail.html", shop=shop, recent_visits=recent_visits), 400
+            return (
+                render_template(
+                    "shops/detail.html", shop=shop, dsrs=dsrs, recent_visits=recent_visits
+                ),
+                400,
+            )
 
         for key, value in parsed.items():
             setattr(shop, key, value)
@@ -429,7 +454,7 @@ def shop_detail(shop_id: int):
         .limit(20)
         .all()
     )
-    return render_template("shops/detail.html", shop=shop, recent_visits=recent_visits)
+    return render_template("shops/detail.html", shop=shop, dsrs=dsrs, recent_visits=recent_visits)
 
 
 @admin_bp.post("/shops/<int:shop_id>/toggle")
@@ -503,33 +528,43 @@ def shop_qr_png(shop_id: int):
     return send_file(BytesIO(png_bytes), mimetype="image/png")
 
 
+@admin_bp.route("/dsrs", methods=["GET", "POST"])
 @admin_bp.route("/employees", methods=["GET", "POST"])
 @require_admin
 def employees_list():
-    """List employees or create a new employee."""
+    """List DSRs or create a new DSR."""
     if request.method == "POST":
         name = (request.form.get("name") or "").strip()
-        email = normalize_email(request.form.get("email") or "")
         phone = (request.form.get("phone") or "").strip()[:64] or None
+        raw_email = normalize_email(request.form.get("email") or "")
         password = request.form.get("password") or ""
         extra_info = (request.form.get("extra_info") or "").strip() or None
 
-        if not name or "@" not in email:
-            flash("Valid name and email are required.", "error")
+        if not raw_email and phone:
+            raw_email = f"{phone.lower()}@dsr.local"
+        if not name and phone:
+            name = f"DSR {phone}"
+
+        if not name or "@" not in raw_email:
+            flash("Valid name (or DSR ID/phone) and email are required.", "error")
             employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
             return render_template("employees/list.html", employees=employees), 400
         if len(password) < 8:
             flash("Initial password must be at least 8 characters.", "error")
             employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
             return render_template("employees/list.html", employees=employees), 400
-        if Employee.query.filter_by(email=email).first() is not None:
-            flash("An employee with that email already exists.", "error")
+        if Employee.query.filter_by(email=raw_email).first() is not None:
+            flash("A DSR with that email already exists.", "error")
+            employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
+            return render_template("employees/list.html", employees=employees), 400
+        if phone and Employee.query.filter_by(phone=phone).first() is not None:
+            flash("A DSR with that DSR ID / phone already exists.", "error")
             employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
             return render_template("employees/list.html", employees=employees), 400
 
         emp = Employee(
             name=name[:255],
-            email=email[:255],
+            email=raw_email[:255],
             phone=phone,
             password_hash=generate_password_hash(password),
             extra_info=extra_info,
@@ -539,17 +574,46 @@ def employees_list():
         )
         db.session.add(emp)
         db.session.commit()
-        flash(f"Created employee '{emp.name}'.", "success")
+        flash(f"Created DSR '{emp.name}'.", "success")
         return redirect(url_for("admin.employees_list"))
 
     employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
     return render_template("employees/list.html", employees=employees)
 
 
+@admin_bp.get("/dsrs/<int:emp_id>")
+@admin_bp.get("/employees/<int:emp_id>")
+@require_admin
+def dsr_detail(emp_id: int):
+    """Show DSR details, all shops associated with the DSR, and recent visits with Google Map links."""
+    emp = db.session.get(Employee, emp_id)
+    if emp is None:
+        abort(404)
+
+    associated_shops = (
+        Shop.query.filter_by(dsr_id=emp.id)
+        .order_by(Shop.sl.asc(), Shop.shop_name.asc())
+        .all()
+    )
+    recent_visits = (
+        Visit.query.filter_by(employee_id=emp.id)
+        .order_by(Visit.visit_time.desc(), Visit.id.desc())
+        .limit(50)
+        .all()
+    )
+    return render_template(
+        "dsrs/detail.html",
+        dsr=emp,
+        associated_shops=associated_shops,
+        recent_visits=recent_visits,
+    )
+
+
+@admin_bp.post("/dsrs/<int:emp_id>")
 @admin_bp.post("/employees/<int:emp_id>")
 @require_admin
 def employee_edit(emp_id: int):
-    """Update an employee's profile fields."""
+    """Update a DSR's profile fields."""
     emp = db.session.get(Employee, emp_id)
     if emp is None:
         abort(404)
@@ -561,53 +625,55 @@ def employee_edit(emp_id: int):
 
     if not name or "@" not in email:
         flash("Valid name and email are required.", "error")
-        return redirect(url_for("admin.employees_list"))
+        return redirect(request.referrer or url_for("admin.employees_list"))
 
     duplicate = Employee.query.filter(Employee.email == email, Employee.id != emp.id).first()
     if duplicate is not None:
-        flash("Another employee already uses that email.", "error")
-        return redirect(url_for("admin.employees_list"))
+        flash("Another DSR already uses that email.", "error")
+        return redirect(request.referrer or url_for("admin.employees_list"))
 
     emp.name = name[:255]
     emp.email = email[:255]
     emp.phone = phone
     emp.extra_info = extra_info
     db.session.commit()
-    flash(f"Updated employee '{emp.name}'.", "success")
-    return redirect(url_for("admin.employees_list"))
+    flash(f"Updated DSR '{emp.name}'.", "success")
+    return redirect(request.referrer or url_for("admin.dsr_detail", emp_id=emp.id))
 
 
+@admin_bp.post("/dsrs/<int:emp_id>/toggle")
 @admin_bp.post("/employees/<int:emp_id>/toggle")
 @require_admin
 def employee_toggle(emp_id: int):
-    """Activate or deactivate an employee."""
+    """Activate or deactivate a DSR."""
     emp = db.session.get(Employee, emp_id)
     if emp is None:
         abort(404)
     emp.is_active = 0 if emp.is_active else 1
     db.session.commit()
     state = "activated" if emp.is_active else "deactivated"
-    flash(f"Employee '{emp.name}' {state}.", "success")
-    return redirect(url_for("admin.employees_list"))
+    flash(f"DSR '{emp.name}' {state}.", "success")
+    return redirect(request.referrer or url_for("admin.employees_list"))
 
 
+@admin_bp.post("/dsrs/<int:emp_id>/reset-password")
 @admin_bp.post("/employees/<int:emp_id>/reset-password")
 @require_admin
 def employee_reset_password(emp_id: int):
-    """Manually reset an employee password and invalidate existing tokens."""
+    """Manually reset a DSR password and invalidate existing tokens."""
     emp = db.session.get(Employee, emp_id)
     if emp is None:
         abort(404)
     new_password = request.form.get("new_password") or ""
     if len(new_password) < 8:
         flash("Password must be at least 8 characters.", "error")
-        return redirect(url_for("admin.employees_list"))
+        return redirect(request.referrer or url_for("admin.employees_list"))
 
     emp.password_hash = generate_password_hash(new_password)
     emp.token_version += 1
     db.session.commit()
     flash(f"Password reset for '{emp.name}'. Existing mobile sessions invalidated.", "success")
-    return redirect(url_for("admin.employees_list"))
+    return redirect(request.referrer or url_for("admin.dsr_detail", emp_id=emp.id))
 
 
 @admin_bp.get("/password-resets")

@@ -59,23 +59,23 @@ export function LoginScreen({navigation, onLoginSuccess}: Props) {
           <OrganicIconOrb size={42} />
           <View style={styles.brandTextWrap}>
             <Text style={styles.title}>Shop Visit Tracker</Text>
-            <Text style={styles.subtitle}>Field Employee Sign In</Text>
+            <Text style={styles.subtitle}>DSR Sign In</Text>
           </View>
         </View>
 
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
-        <Text style={styles.label}>Email</Text>
+        <Text style={styles.label}>DSR ID / Email</Text>
         <TextInput
           style={styles.input}
           value={email}
           onChangeText={setEmail}
-          placeholder="rahim@demo.local"
+          placeholder="19109152035 or rahim@demo.local"
           placeholderTextColor={bioColors.placeholder}
           autoCapitalize="none"
-          keyboardType="email-address"
+          keyboardType="default"
           autoCorrect={false}
-          accessibilityLabel="Email address"
+          accessibilityLabel="DSR ID or Email address"
         />
 
         <Text style={styles.label}>Password</Text>

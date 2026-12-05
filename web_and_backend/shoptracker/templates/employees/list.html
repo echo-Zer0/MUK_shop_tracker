@@ -1,24 +1,27 @@
 {% extends "base.html" %}
-{% block title %}Employees - Shop Visit Tracker{% endblock %}
+{% block title %}DSRs - Shop Visit Tracker{% endblock %}
 {% block content %}
-<h1>Employees ({{ employees|length }})</h1>
+<div class="actions-row" style="justify-content: space-between; margin-bottom: 1rem;">
+  <h1 style="margin: 0;">DSRs ({{ employees|length }})</h1>
+  <a class="btn" href="{{ url_for('admin.dsrs_import_csv') }}">Import CSV (dsrs.csv)</a>
+</div>
 
 <section class="card">
-  <h2>Create Employee</h2>
+  <h2>Create DSR</h2>
   <form method="post" action="{{ url_for('admin.employees_list') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="filter-grid">
+    <div class="grid-cards">
       <div>
-        <label for="name">Name *</label>
+        <label for="name">DSR Name *</label>
         <input id="name" name="name" type="text" required>
       </div>
       <div>
-        <label for="email">Email *</label>
-        <input id="email" name="email" type="email" required>
+        <label for="phone">DSR ID / Phone</label>
+        <input id="phone" name="phone" type="text" placeholder="19109152035">
       </div>
       <div>
-        <label for="phone">Phone</label>
-        <input id="phone" name="phone" type="text">
+        <label for="email">Email (optional if DSR ID set)</label>
+        <input id="email" name="email" type="email" placeholder="auto-generated if blank">
       </div>
       <div>
         <label for="password">Initial Password (min 8 chars) *</label>
@@ -27,19 +30,20 @@
     </div>
     <label for="extra_info">Extra Info</label>
     <input id="extra_info" name="extra_info" type="text">
-    <button type="submit" class="btn btn-primary">Create Employee</button>
+    <button type="submit" class="btn btn-primary">Create DSR</button>
   </form>
 </section>
 
 <section class="card">
+  <p class="muted">Click any DSR to view all shops associated with that DSR and their Google Map visit locations.</p>
   <div class="table-wrap">
   <table>
     <thead>
       <tr>
-        <th>Name</th>
+        <th>DSR</th>
+        <th>DSR ID / Phone</th>
         <th>Email</th>
-        <th>Phone</th>
-        <th>Info</th>
+        <th>Associated Shops</th>
         <th>Status</th>
         <th>Actions</th>
       </tr>
@@ -47,10 +51,14 @@
     <tbody>
       {% for emp in employees %}
       <tr>
-        <td>{{ emp.name }}</td>
-        <td>{{ emp.email }}</td>
+        <td><a href="{{ url_for('admin.dsr_detail', emp_id=emp.id) }}"><strong>{{ emp.name }}</strong></a></td>
         <td>{{ emp.phone or "-" }}</td>
-        <td>{{ emp.extra_info or "-" }}</td>
+        <td>{{ emp.email }}</td>
+        <td>
+          <a href="{{ url_for('admin.dsr_detail', emp_id=emp.id) }}" class="badge badge-ok">
+            {{ emp.shops|length }} shop{{ "" if emp.shops|length == 1 else "s" }}
+          </a>
+        </td>
         <td>
           {% if emp.is_active %}
             <span class="badge badge-ok">Active</span>
@@ -60,6 +68,7 @@
         </td>
         <td>
           <div class="actions-row">
+            <a class="btn btn-sm" href="{{ url_for('admin.dsr_detail', emp_id=emp.id) }}">View Shops</a>
             <form method="post" action="{{ url_for('admin.employee_toggle', emp_id=emp.id) }}" class="inline-form">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button type="submit" class="btn btn-sm">{{ "Deactivate" if emp.is_active else "Activate" }}</button>
@@ -73,7 +82,7 @@
               <input name="name" type="text" value="{{ emp.name }}" required>
               <label>Email</label>
               <input name="email" type="email" value="{{ emp.email }}" required>
-              <label>Phone</label>
+              <label>DSR ID / Phone</label>
               <input name="phone" type="text" value="{{ emp.phone or '' }}">
               <label>Extra Info</label>
               <input name="extra_info" type="text" value="{{ emp.extra_info or '' }}">

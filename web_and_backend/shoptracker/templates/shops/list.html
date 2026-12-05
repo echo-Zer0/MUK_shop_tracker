@@ -4,7 +4,7 @@
 <div class="actions-row" style="justify-content: space-between; margin-bottom: 1rem;">
   <h1 style="margin: 0;">Shops ({{ shops|length }})</h1>
   <div class="actions-row">
-    <a class="btn" href="{{ url_for('admin.shops_import_json') }}">Import JSON</a>
+    <a class="btn" href="{{ url_for('admin.dsrs_import_csv') }}">Import CSV (dsrs.csv)</a>
     <a class="btn" href="{{ url_for('admin.shops_qr_print') }}">Print All QR (A4)</a>
   </div>
 </div>
@@ -21,6 +21,15 @@
       <div>
         <label for="location">Location *</label>
         <input id="location" name="location" type="text" required>
+      </div>
+      <div>
+        <label for="dsr_id">Assigned DSR</label>
+        <select id="dsr_id" name="dsr_id">
+          <option value="">Unassigned</option>
+          {% for d in dsrs %}
+          <option value="{{ d.id }}">{{ d.name }}{% if d.phone %} ({{ d.phone }}){% endif %}</option>
+          {% endfor %}
+        </select>
       </div>
       <div>
         <label for="manager_name">Manager Name</label>
@@ -43,6 +52,7 @@
       <thead>
         <tr>
           <th>Shop</th>
+          <th>Assigned DSR</th>
           <th>Location</th>
           <th>Manager</th>
           <th>Status</th>
@@ -53,6 +63,13 @@
         {% for s in shops %}
         <tr>
           <td><a href="{{ url_for('admin.shop_detail', shop_id=s.id) }}">{{ s.shop_name }}</a></td>
+          <td>
+            {% if s.dsr %}
+              <a href="{{ url_for('admin.dsr_detail', emp_id=s.dsr.id) }}">{{ s.dsr.name }}</a>
+            {% else %}
+              <span class="muted">-</span>
+            {% endif %}
+          </td>
           <td>{{ s.location }}</td>
           <td>
             {{ s.manager_name or "-" }}

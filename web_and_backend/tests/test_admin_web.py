@@ -1,16 +1,14 @@
-"""Tests for Phase 3 admin web routes: approvals, JSON import atomicity, missed shops, QR, visits."""
+"""Tests for admin web routes: approvals, CSV import atomicity, DSR shops, missed shops, QR, visits."""
 
 from __future__ import annotations
 
-import io
-import json
-from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
+import re
+from datetime import timedelta
+from pathlib import Path
 
 from shoptracker.extensions import db
 from shoptracker.models import Admin, Employee, PasswordResetRequest, Shop, Visit
 from shoptracker.services.admins import create_admin_account
-from shoptracker.services.imports import confirm_shop_import
 from shoptracker.services.timeutil import to_utc_iso, utc_now, utc_now_iso, week_bounds_utc
 from tests.conftest import extract_csrf_token
 
@@ -103,14 +101,14 @@ def test_admin_approval_rules_and_primary_protection(client, app):
         assert prim.is_primary == 1
 
 
-def test_json_import_preview_and_atomic_confirm(client, app):
+def test_csv_import_preview_atomic_confirm_and_dsr_shops(client, app):
     with app.app_context():
-        primary, _ = create_admin_account("primary@example.com", "Password123!")
-        admin_id = primary.id
+        create_admin_account("primary@example.com", "Password123!")
         db.session.add(
             Shop(
-                shop_name="Existing Shop",
-                location="Existing Loc",
+                shop_name="Existing Agent Shop",
+                location="Agent #99999999999",
+                agent_number="99999999999",
                 qr_token="existing_tok",
                 is_active=1,
                 created_at=utc_now_iso(),
@@ -119,63 +117,105 @@ def test_json_import_preview_and_atomic_confirm(client, app):
         db.session.commit()
 
     _login_admin(client, "primary@example.com")
-    csrf = _get_csrf(client, "/shops/import-json")
+    csrf = _get_csrf(client, "/dsrs/import-csv")
 
-    payload = [
-        {"shop_name": "Alpha", "location": "Loc A", "manager_name": "Mgr A", "lat": 23.8, "lng": 90.4},
-        {"shop_name": "Beta", "location": "Loc B"},
-        {"shop_name": "Existing Shop", "location": "Existing Loc"},  # DB duplicate
-        {"shop_name": "Alpha", "location": "Loc A"},  # payload duplicate
-        {"shop_name": "", "location": "Missing Name"},  # invalid
-    ]
+    csv_payload = "\n".join(
+        [
+            "DSR,DSR Password,SL,Agent Number,Agent Name,Agent Balance,Last Day Agent CI Amt,Last Day Agent CO Amt",
+            "19109152035,dsr-915-2035##2@,1,19888738748,IQBAL COMPUTER AND ELECTRONICS,1761.19,0,100",
+            "19109152035,dsr-915-2035##2@,2,13102006089,,1.3,0,0",  # empty Agent Name -> fallback
+            "19109152035,dsr-915-2035##2@,3,99999999999,Dup In DB,0,0,0",  # DB duplicate
+            "19109152035,dsr-915-2035##2@,4,19888738748,Dup In CSV,0,0,0",  # CSV duplicate
+            "19109152035,short,5,17836452980,Bad Password,0,0,0",  # invalid password < 8
+        ]
+    )
+
     preview_resp = client.post(
-        "/shops/import-json",
-        data={"csrf_token": csrf, "json_text": json.dumps(payload)},
+        "/dsrs/import-csv",
+        data={"csrf_token": csrf, "csv_text": csv_payload},
     )
     assert preview_resp.status_code == 200
     html = preview_resp.get_data(as_text=True)
-    assert "Valid: 2" in html
+    assert "Valid Shop Rows: 2" in html
     assert "Duplicates: 2" in html
     assert "Invalid: 1" in html
-
-    # Extract import_id from hidden form
-    import re
 
     m = re.search(r'name="import_id"\s+value="([^"]+)"', html)
     assert m is not None
     import_id = m.group(1)
 
-    # Confirm atomically
     confirm_resp = client.post(
-        "/shops/import-json/confirm",
+        "/dsrs/import-csv/confirm",
         data={"csrf_token": csrf, "import_id": import_id},
         follow_redirects=False,
     )
     assert confirm_resp.status_code == 302
-    with app.app_context():
-        assert Shop.query.count() == 3
-        alpha = Shop.query.filter_by(shop_name="Alpha").first()
-        assert alpha is not None and len(alpha.qr_token) >= 16
 
-    # Atomic rollback test: if a duplicate appears before confirm, ZERO new shops are inserted
-    csrf2 = _get_csrf(client, "/shops/import-json")
-    payload2 = [
-        {"shop_name": "Gamma", "location": "Loc G"},
-        {"shop_name": "Delta", "location": "Loc D"},
-    ]
+    with app.app_context():
+        dsr = Employee.query.filter_by(phone="19109152035").first()
+        assert dsr is not None
+        assert len(dsr.shops) == 2
+        dsr_id = dsr.id
+        shop = Shop.query.filter_by(agent_number="19888738748").first()
+        assert shop is not None
+        assert shop.dsr_id == dsr_id
+        # Add a visit with GPS so DSR detail & /visits show Google Map link
+        db.session.add(
+            Visit(
+                client_visit_id="dsr-map-visit-1",
+                shop_id=shop.id,
+                employee_id=dsr_id,
+                duration_seconds=12,
+                gps_lat=23.8069,
+                gps_lng=90.3687,
+                flags="",
+                received_at=utc_now_iso(),
+                visit_time=utc_now_iso(),
+                day_of_week="Friday",
+            )
+        )
+        db.session.commit()
+
+    # Clicking DSR shows associated shops AND Google Map link for visits
+    dsr_html = client.get(f"/dsrs/{dsr_id}").get_data(as_text=True)
+    assert "IQBAL COMPUTER AND ELECTRONICS" in dsr_html
+    assert "Agent 13102006089" in dsr_html
+    assert "https://maps.google.com/?q=23.8069,90.3687" in dsr_html
+
+    # /visits also displays Google Map link
+    visits_html = client.get("/visits").get_data(as_text=True)
+    assert "https://maps.google.com/?q=23.8069,90.3687" in visits_html
+
+    # DSR can log in via mobile API using DSR ID (19109152035)
+    mob_login = client.post(
+        "/api/auth/login",
+        json={"email": "19109152035", "password": "dsr-915-2035##2@"},
+    )
+    assert mob_login.status_code == 200
+    assert mob_login.get_json()["employee"]["phone"] == "19109152035"
+
+    # Atomic rollback test: if an agent_number appears before confirm, ZERO rows are inserted
+    csrf2 = _get_csrf(client, "/dsrs/import-csv")
+    csv2 = "\n".join(
+        [
+            "DSR,DSR Password,SL,Agent Number,Agent Name,Agent Balance,Last Day Agent CI Amt,Last Day Agent CO Amt",
+            "17332232442,dsr-223-2442##2@,1,19819298986,Gamma Agent,0,0,0",
+            "17332232442,dsr-223-2442##2@,2,18229888077,Delta Agent,0,0,0",
+        ]
+    )
     p2 = client.post(
-        "/shops/import-json",
-        data={"csrf_token": csrf2, "json_text": json.dumps(payload2)},
+        "/dsrs/import-csv",
+        data={"csrf_token": csrf2, "csv_text": csv2},
     )
     m2 = re.search(r'name="import_id"\s+value="([^"]+)"', p2.get_data(as_text=True))
     import_id2 = m2.group(1)
 
-    # Simulate concurrent creation of Delta before confirm runs
     with app.app_context():
         db.session.add(
             Shop(
-                shop_name="Delta",
-                location="Loc D",
+                shop_name="Race Agent",
+                location="Agent #18229888077",
+                agent_number="18229888077",
                 qr_token="race_tok",
                 is_active=1,
                 created_at=utc_now_iso(),
@@ -184,29 +224,61 @@ def test_json_import_preview_and_atomic_confirm(client, app):
         db.session.commit()
 
     fail_confirm = client.post(
-        "/shops/import-json/confirm",
+        "/dsrs/import-csv/confirm",
         data={"csrf_token": csrf2, "import_id": import_id2},
     )
     assert fail_confirm.status_code == 400
     with app.app_context():
-        # Gamma must NOT have been inserted either (all-or-nothing rollback)
-        assert Shop.query.filter_by(shop_name="Gamma").first() is None
-        assert admin_id is not None
+        assert Shop.query.filter_by(agent_number="19819298986").first() is None
+        assert Employee.query.filter_by(phone="17332232442").first() is None
 
 
-def test_json_import_rejects_over_500_rows(client, app):
+def test_real_dsrs_csv_file_imports_cleanly(client, app):
+    dsrs_csv_path = Path(__file__).resolve().parent.parent / "shoptracker" / "dsrs.csv"
+    raw_csv = dsrs_csv_path.read_text(encoding="utf-8")
+
+    with app.app_context():
+        create_admin_account("primary@example.com", "Password123!")
+
+    _login_admin(client, "primary@example.com")
+    csrf = _get_csrf(client, "/dsrs/import-csv")
+    preview = client.post(
+        "/dsrs/import-csv",
+        data={"csrf_token": csrf, "csv_text": raw_csv},
+    )
+    assert preview.status_code == 200
+    html = preview.get_data(as_text=True)
+    assert "Valid Shop Rows: 51" in html
+    assert "DSRs Detected: 6" in html
+    assert "Invalid: 0" in html
+
+    m = re.search(r'name="import_id"\s+value="([^"]+)"', html)
+    assert m is not None
+    confirm = client.post(
+        "/dsrs/import-csv/confirm",
+        data={"csrf_token": csrf, "import_id": m.group(1)},
+        follow_redirects=False,
+    )
+    assert confirm.status_code == 302
+    with app.app_context():
+        assert Employee.query.count() == 6
+        assert Shop.query.count() == 51
+
+
+def test_csv_import_rejects_over_1000_rows(client, app):
     with app.app_context():
         create_admin_account("primary@example.com", "Password123!")
     _login_admin(client, "primary@example.com")
-    csrf = _get_csrf(client, "/shops/import-json")
+    csrf = _get_csrf(client, "/dsrs/import-csv")
 
-    rows = [{"shop_name": f"Shop {i}", "location": f"Loc {i}"} for i in range(501)]
+    header = "DSR,DSR Password,SL,Agent Number,Agent Name,Agent Balance,Last Day Agent CI Amt,Last Day Agent CO Amt"
+    rows = [f"19109152035,dsr-915-2035##2@,{i},{10000000000 + i},Shop {i},0,0,0" for i in range(1001)]
     resp = client.post(
-        "/shops/import-json",
-        data={"csrf_token": csrf, "json_text": json.dumps(rows)},
+        "/dsrs/import-csv",
+        data={"csrf_token": csrf, "csv_text": "\n".join([header, *rows])},
     )
     assert resp.status_code == 400
-    assert "500" in resp.get_data(as_text=True)
+    assert "1000" in resp.get_data(as_text=True)
 
 
 def test_missed_shops_this_week_monday_to_sunday(client, app):

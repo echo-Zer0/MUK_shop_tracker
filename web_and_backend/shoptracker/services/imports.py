@@ -1,23 +1,38 @@
-"""Two-step server-side validated atomic JSON shop import service."""
+"""Two-step server-side validated atomic CSV import service for DSRs and Shops."""
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import math
 import secrets
 from datetime import timedelta
 
+from sqlalchemy import or_
+from werkzeug.security import generate_password_hash
+
 from shoptracker.extensions import db
-from shoptracker.models import PendingImport, Shop
-from shoptracker.services.geo import is_valid_lat_lng
+from shoptracker.models import Employee, PendingImport, Shop
 from shoptracker.services.timeutil import parse_utc_iso, to_utc_iso, utc_now, utc_now_iso
 
-MAX_IMPORT_ROWS = 500
+MAX_IMPORT_ROWS = 1000
 PENDING_IMPORT_TTL_HOURS = 1
+
+REQUIRED_CSV_COLUMNS = {
+    "DSR",
+    "DSR Password",
+    "SL",
+    "Agent Number",
+    "Agent Name",
+    "Agent Balance",
+    "Last Day Agent CI Amt",
+    "Last Day Agent CO Amt",
+}
 
 
 class ImportErrorDetail(Exception):
-    """Raised when bulk JSON import parsing or confirmation fails."""
+    """Raised when bulk CSV import parsing or confirmation fails."""
 
 
 def purge_expired_pending_imports() -> None:
@@ -27,107 +42,157 @@ def purge_expired_pending_imports() -> None:
     db.session.commit()
 
 
-def _shop_key(shop_name: str, location: str) -> tuple[str, str]:
-    return shop_name.strip().lower(), location.strip().lower()
+def _parse_float(raw: str, field_name: str, row_num: int) -> tuple[float | None, str | None]:
+    val_str = raw.strip()
+    if not val_str:
+        return 0.0, None
+    try:
+        val = float(val_str)
+    except ValueError:
+        return None, f"Row {row_num}: '{field_name}' must be a valid number."
+    if not math.isfinite(val):
+        return None, f"Row {row_num}: '{field_name}' must be finite."
+    return val, None
 
 
-def _validate_row(idx: int, row: object) -> tuple[dict | None, str | None]:
-    if not isinstance(row, dict):
-        return None, f"Row {idx}: expected a JSON object."
-
-    shop_name = str(row.get("shop_name") or "").strip()
-    location = str(row.get("location") or "").strip()
-    if not shop_name:
-        return None, f"Row {idx}: missing required 'shop_name'."
-    if not location:
-        return None, f"Row {idx}: missing required 'location'."
-    if len(shop_name) > 255 or len(location) > 255:
-        return None, f"Row {idx}: 'shop_name' or 'location' exceeds 255 characters."
-
-    raw_lat = row.get("lat")
-    raw_lng = row.get("lng")
-    lat: float | None = None
-    lng: float | None = None
-    if (raw_lat is not None and raw_lat != "") or (raw_lng is not None and raw_lng != ""):
-        if raw_lat is None or raw_lat == "" or raw_lng is None or raw_lng == "":
-            return None, f"Row {idx}: 'lat' and 'lng' must both be provided together."
-        try:
-            lat = float(raw_lat)
-            lng = float(raw_lng)
-        except (TypeError, ValueError):
-            return None, f"Row {idx}: 'lat' and 'lng' must be numeric."
-        if not is_valid_lat_lng(lat, lng):
-            return None, f"Row {idx}: 'lat'/'lng' out of valid WGS84 bounds."
-
-    raw_radius = row.get("radius_m")
-    radius_m: int | None = None
-    if raw_radius is not None and raw_radius != "":
-        try:
-            radius_m = int(raw_radius)
-        except (TypeError, ValueError):
-            return None, f"Row {idx}: 'radius_m' must be an integer."
-        if radius_m <= 0 or radius_m > 50000 or not math.isfinite(float(radius_m)):
-            return None, f"Row {idx}: 'radius_m' must be between 1 and 50000."
-
-    clean = {
-        "row_num": idx,
-        "shop_name": shop_name,
-        "location": location,
-        "manager_name": str(row.get("manager_name") or "").strip()[:255] or None,
-        "manager_phone": str(row.get("manager_phone") or "").strip()[:64] or None,
-        "manager_details": str(row.get("manager_details") or "").strip() or None,
-        "lat": lat,
-        "lng": lng,
-        "radius_m": radius_m,
-    }
-    return clean, None
+def _dsr_email_for_code(dsr_code: str) -> str:
+    clean = dsr_code.strip().lower()
+    if "@" in clean:
+        return clean
+    return f"{clean}@dsr.local"
 
 
-def preview_shop_import(raw_json_text: str, admin_id: int) -> dict:
-    """Validate JSON shop payload and persist valid rows server-side for confirmation."""
+def preview_dsr_csv_import(raw_csv_text: str, admin_id: int) -> dict:
+    """Validate a DSR/Agent CSV upload and store valid rows server-side for confirmation."""
     purge_expired_pending_imports()
 
-    try:
-        parsed = json.loads(raw_json_text)
-    except json.JSONDecodeError as exc:
-        raise ImportErrorDetail(f"Invalid JSON: {exc.msg}") from exc
+    cleaned_text = raw_csv_text.lstrip("\ufeff").strip()
+    if not cleaned_text:
+        raise ImportErrorDetail("CSV input is empty.")
 
-    if not isinstance(parsed, list):
-        raise ImportErrorDetail("JSON root must be an array of shop objects.")
-    if len(parsed) == 0:
-        raise ImportErrorDetail("JSON array is empty.")
-    if len(parsed) > MAX_IMPORT_ROWS:
-        raise ImportErrorDetail(f"Import exceeds maximum of {MAX_IMPORT_ROWS} rows.")
+    reader = csv.DictReader(io.StringIO(cleaned_text))
+    if not reader.fieldnames:
+        raise ImportErrorDetail("CSV header row is missing.")
 
-    existing_keys = {
-        _shop_key(s.shop_name, s.location) for s in Shop.query.with_entities(Shop.shop_name, Shop.location).all()
+    normalized_headers = [h.strip() for h in reader.fieldnames if h is not None]
+    missing_cols = sorted(REQUIRED_CSV_COLUMNS - set(normalized_headers))
+    if missing_cols:
+        raise ImportErrorDetail(
+            f"CSV is missing required column(s): {', '.join(missing_cols)}"
+        )
+
+    existing_agents = {
+        s.agent_number.strip()
+        for s in Shop.query.with_entities(Shop.agent_number).filter(Shop.agent_number.isnot(None)).all()
+        if s.agent_number
     }
-    seen_in_payload: set[tuple[str, str]] = set()
+    existing_dsrs_by_key: dict[str, Employee] = {}
+    for emp in Employee.query.all():
+        if emp.phone:
+            existing_dsrs_by_key[emp.phone.strip().lower()] = emp
+        existing_dsrs_by_key[emp.email.strip().lower()] = emp
 
+    seen_agents: set[str] = set()
     valid_rows: list[dict] = []
     duplicate_rows: list[dict] = []
     invalid_rows: list[dict] = []
+    dsr_summary: dict[str, dict] = {}
 
-    for idx, raw_row in enumerate(parsed, start=1):
-        cleaned, err = _validate_row(idx, raw_row)
-        if err is not None:
-            invalid_rows.append({"row_num": idx, "raw": raw_row, "reason": err})
+    row_count = 0
+    for idx, raw_row in enumerate(reader, start=1):
+        row = {(k.strip() if k else ""): (v or "").strip() for k, v in raw_row.items()}
+        if all(not val for val in row.values()):
             continue
 
-        key = _shop_key(cleaned["shop_name"], cleaned["location"])
-        if key in existing_keys:
-            duplicate_rows.append(
-                {**cleaned, "reason": "Already exists in database (same shop_name + location)."}
+        row_count += 1
+        if row_count > MAX_IMPORT_ROWS:
+            raise ImportErrorDetail(f"Import exceeds maximum of {MAX_IMPORT_ROWS} rows.")
+
+        dsr_code = row.get("DSR", "")
+        dsr_password = row.get("DSR Password", "")
+        sl_raw = row.get("SL", "")
+        agent_number = row.get("Agent Number", "")
+        agent_name = row.get("Agent Name", "")
+
+        if not dsr_code:
+            invalid_rows.append({"row_num": idx, "reason": f"Row {idx}: missing 'DSR'."})
+            continue
+        if not agent_number:
+            invalid_rows.append({"row_num": idx, "reason": f"Row {idx}: missing 'Agent Number'."})
+            continue
+
+        dsr_key = dsr_code.lower()
+        dsr_email = _dsr_email_for_code(dsr_code)
+        existing_dsr = existing_dsrs_by_key.get(dsr_key) or existing_dsrs_by_key.get(dsr_email)
+
+        if existing_dsr is None and len(dsr_password) < 8:
+            invalid_rows.append(
+                {
+                    "row_num": idx,
+                    "reason": f"Row {idx}: 'DSR Password' must be at least 8 characters for new DSR '{dsr_code}'.",
+                }
             )
             continue
-        if key in seen_in_payload:
+
+        sl: int | None = None
+        if sl_raw:
+            try:
+                sl = int(sl_raw)
+            except ValueError:
+                invalid_rows.append({"row_num": idx, "reason": f"Row {idx}: 'SL' must be an integer."})
+                continue
+
+        balance, err = _parse_float(row.get("Agent Balance", ""), "Agent Balance", idx)
+        if err:
+            invalid_rows.append({"row_num": idx, "reason": err})
+            continue
+        ci_amt, err = _parse_float(row.get("Last Day Agent CI Amt", ""), "Last Day Agent CI Amt", idx)
+        if err:
+            invalid_rows.append({"row_num": idx, "reason": err})
+            continue
+        co_amt, err = _parse_float(row.get("Last Day Agent CO Amt", ""), "Last Day Agent CO Amt", idx)
+        if err:
+            invalid_rows.append({"row_num": idx, "reason": err})
+            continue
+
+        shop_name = agent_name or f"Agent {agent_number}"
+        cleaned = {
+            "row_num": idx,
+            "dsr_code": dsr_code[:64],
+            "dsr_email": dsr_email[:255],
+            "dsr_password": dsr_password,
+            "sl": sl,
+            "agent_number": agent_number[:64],
+            "shop_name": shop_name[:255],
+            "agent_balance": balance,
+            "last_day_ci_amt": ci_amt,
+            "last_day_co_amt": co_amt,
+            "is_new_dsr": existing_dsr is None,
+        }
+
+        if agent_number in existing_agents:
             duplicate_rows.append(
-                {**cleaned, "reason": "Repeated earlier in this JSON payload."}
+                {**cleaned, "reason": "Agent Number already exists in database."}
+            )
+            continue
+        if agent_number in seen_agents:
+            duplicate_rows.append(
+                {**cleaned, "reason": "Repeated Agent Number in this CSV file."}
             )
             continue
 
-        seen_in_payload.add(key)
+        seen_agents.add(agent_number)
         valid_rows.append(cleaned)
+        if dsr_key not in dsr_summary:
+            dsr_summary[dsr_key] = {
+                "dsr_code": dsr_code,
+                "is_new": existing_dsr is None,
+                "shop_count": 0,
+            }
+        dsr_summary[dsr_key]["shop_count"] += 1
+
+    if row_count == 0:
+        raise ImportErrorDetail("CSV contains no data rows.")
 
     import_id: str | None = None
     if valid_rows:
@@ -146,11 +211,12 @@ def preview_shop_import(raw_json_text: str, admin_id: int) -> dict:
         "valid": valid_rows,
         "duplicates": duplicate_rows,
         "invalid": invalid_rows,
+        "dsrs": list(dsr_summary.values()),
     }
 
 
-def confirm_shop_import(import_id: str, admin_id: int) -> int:
-    """Insert all validated rows from a pending import in a single atomic transaction."""
+def confirm_dsr_csv_import(import_id: str, admin_id: int) -> dict[str, int]:
+    """Insert new DSRs and associated shops in a single atomic transaction."""
     pending = db.session.get(PendingImport, import_id)
     if pending is None or pending.admin_id != admin_id:
         raise ImportErrorDetail("Pending import not found or does not belong to you.")
@@ -165,42 +231,84 @@ def confirm_shop_import(import_id: str, admin_id: int) -> int:
     if not rows:
         db.session.delete(pending)
         db.session.commit()
-        return 0
+        return {"dsrs_created": 0, "shops_created": 0}
 
     try:
-        existing_keys = {
-            _shop_key(s.shop_name, s.location)
-            for s in Shop.query.with_entities(Shop.shop_name, Shop.location).all()
+        existing_agents = {
+            s.agent_number.strip()
+            for s in Shop.query.with_entities(Shop.agent_number).filter(Shop.agent_number.isnot(None)).all()
+            if s.agent_number
         }
+        dsr_cache: dict[str, Employee] = {}
         now_iso = utc_now_iso()
-        inserted = 0
+        dsrs_created = 0
+        shops_created = 0
+
         for row in rows:
-            key = _shop_key(row["shop_name"], row["location"])
-            if key in existing_keys:
+            agent_number = row["agent_number"]
+            if agent_number in existing_agents:
                 raise ImportErrorDetail(
-                    f"Shop '{row['shop_name']}' at '{row['location']}' already exists; import aborted."
+                    f"Agent Number '{agent_number}' already exists; import aborted."
                 )
-            existing_keys.add(key)
+            existing_agents.add(agent_number)
+
+            dsr_code = row["dsr_code"]
+            dsr_email = row["dsr_email"]
+            dsr_key = dsr_code.lower()
+
+            emp = dsr_cache.get(dsr_key)
+            if emp is None:
+                emp = Employee.query.filter(
+                    or_(Employee.phone == dsr_code, Employee.email == dsr_email)
+                ).first()
+                if emp is None:
+                    pw = row["dsr_password"]
+                    if len(pw) < 8:
+                        raise ImportErrorDetail(
+                            f"DSR '{dsr_code}' requires a password of at least 8 characters."
+                        )
+                    emp = Employee(
+                        name=f"DSR {dsr_code}",
+                        email=dsr_email,
+                        phone=dsr_code,
+                        password_hash=generate_password_hash(pw),
+                        extra_info="Imported via CSV",
+                        is_active=1,
+                        token_version=0,
+                        created_at=now_iso,
+                    )
+                    db.session.add(emp)
+                    db.session.flush()
+                    dsrs_created += 1
+                dsr_cache[dsr_key] = emp
+
+            sl_part = f"SL: {row['sl']} | " if row.get("sl") is not None else ""
+            details = (
+                f"{sl_part}Balance: {row['agent_balance']:.2f} | "
+                f"CI: {row['last_day_ci_amt']:.2f} | CO: {row['last_day_co_amt']:.2f}"
+            )
             shop = Shop(
+                dsr_id=emp.id,
+                sl=row.get("sl"),
+                agent_number=agent_number,
+                agent_balance=row.get("agent_balance"),
+                last_day_ci_amt=row.get("last_day_ci_amt"),
+                last_day_co_amt=row.get("last_day_co_amt"),
                 shop_name=row["shop_name"],
-                location=row["location"],
-                manager_name=row.get("manager_name"),
-                manager_phone=row.get("manager_phone"),
-                manager_details=row.get("manager_details"),
-                lat=row.get("lat"),
-                lng=row.get("lng"),
-                radius_m=row.get("radius_m"),
+                location=f"Agent #{agent_number}",
+                manager_phone=agent_number,
+                manager_details=details,
                 qr_token=secrets.token_urlsafe(16),
                 is_active=1,
                 created_at=now_iso,
             )
             db.session.add(shop)
-            inserted += 1
+            shops_created += 1
 
         db.session.delete(pending)
         db.session.flush()
         db.session.commit()
-        return inserted
+        return {"dsrs_created": dsrs_created, "shops_created": shops_created}
     except Exception:
         db.session.rollback()
         raise

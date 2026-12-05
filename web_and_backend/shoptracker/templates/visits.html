@@ -19,9 +19,9 @@
       </select>
     </div>
     <div>
-      <label for="employee_id">Employee</label>
+      <label for="employee_id">DSR</label>
       <select id="employee_id" name="employee_id">
-        <option value="">All employees</option>
+        <option value="">All DSRs</option>
         {% for e in employees %}
         <option value="{{ e.id }}" {% if filters.employee_id == e.id %}selected{% endif %}>{{ e.name }}</option>
         {% endfor %}
@@ -59,9 +59,10 @@
           <th>Date</th>
           <th>Day</th>
           <th>Time</th>
-          <th>Employee</th>
+          <th>DSR</th>
           <th>Shop</th>
           <th>Manager</th>
+          <th>Google Map</th>
           <th>Audio ({{ app_timezone }})</th>
         </tr>
       </thead>
@@ -71,7 +72,7 @@
           <td>{{ local_date(v.visit_time) }}</td>
           <td>{{ v.day_of_week }}</td>
           <td>{{ local_time(v.visit_time) }}</td>
-          <td>{{ v.employee.name }}</td>
+          <td><a href="{{ url_for('admin.dsr_detail', emp_id=v.employee.id) }}">{{ v.employee.name }}</a></td>
           <td>
             <a href="{{ url_for('admin.shop_detail', shop_id=v.shop.id) }}">{{ v.shop.shop_name }}</a><br>
             <span class="muted">{{ v.shop.location }}</span>
@@ -80,6 +81,13 @@
             {{ v.shop.manager_name or "-" }}
             {% if v.shop.manager_phone %}<br>{{ v.shop.manager_phone }}{% endif %}
             {% if v.shop.manager_details %}<br><span class="muted">{{ v.shop.manager_details }}</span>{% endif %}
+          </td>
+          <td>
+            {% if v.gps_lat is not none and v.gps_lng is not none %}
+              <a class="btn btn-sm" href="https://maps.google.com/?q={{ v.gps_lat }},{{ v.gps_lng }}" target="_blank" rel="noopener">Google Map</a>
+            {% else %}
+              <span class="muted">No GPS</span>
+            {% endif %}
           </td>
           <td>
             {% if v.audio_filename %}
@@ -93,7 +101,7 @@
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="7" class="muted">No visits match the selected filters.</td></tr>
+        <tr><td colspan="8" class="muted">No visits match the selected filters.</td></tr>
         {% endfor %}
       </tbody>
     </table>

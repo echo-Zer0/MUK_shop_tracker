@@ -27,6 +27,14 @@
       <label for="location">Location *</label>
       <input id="location" name="location" type="text" value="{{ shop.location }}" required>
 
+      <label for="dsr_id">Assigned DSR</label>
+      <select id="dsr_id" name="dsr_id">
+        <option value="">Unassigned</option>
+        {% for d in dsrs %}
+        <option value="{{ d.id }}" {% if shop.dsr_id == d.id %}selected{% endif %}>{{ d.name }}{% if d.phone %} ({{ d.phone }}){% endif %}</option>
+        {% endfor %}
+      </select>
+
       <label for="manager_name">Manager Name</label>
       <input id="manager_name" name="manager_name" type="text" value="{{ shop.manager_name or '' }}">
 
@@ -73,7 +81,8 @@
         <tr>
           <th>Date &amp; Time</th>
           <th>Day</th>
-          <th>Employee</th>
+          <th>DSR</th>
+          <th>Google Map</th>
           <th>Duration</th>
           <th>Audio</th>
         </tr>
@@ -83,7 +92,14 @@
         <tr>
           <td>{{ format_local(v.visit_time, "%d-%m-%Y %I:%M:%S %p") }}</td>
           <td>{{ v.day_of_week }}</td>
-          <td>{{ v.employee.name }}</td>
+          <td><a href="{{ url_for('admin.dsr_detail', emp_id=v.employee.id) }}">{{ v.employee.name }}</a></td>
+          <td>
+            {% if v.gps_lat is not none and v.gps_lng is not none %}
+              <a class="btn btn-sm" href="https://maps.google.com/?q={{ v.gps_lat }},{{ v.gps_lng }}" target="_blank" rel="noopener">Google Map</a>
+            {% else %}
+              <span class="muted">No GPS</span>
+            {% endif %}
+          </td>
           <td>{{ v.duration_seconds }}s</td>
           <td>
             {% if v.audio_filename %}

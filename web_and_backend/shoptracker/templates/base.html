@@ -18,7 +18,7 @@
         <a href="{{ url_for('admin.dashboard') }}" class="{% if request.endpoint == 'admin.dashboard' %}active{% endif %}">Dashboard</a>
         <a href="{{ url_for('admin.visits_list') }}" class="{% if request.endpoint == 'admin.visits_list' %}active{% endif %}">Visits</a>
         <a href="{{ url_for('admin.shops_list') }}" class="{% if request.endpoint and request.endpoint.startswith('admin.shop') %}active{% endif %}">Shops</a>
-        <a href="{{ url_for('admin.employees_list') }}" class="{% if request.endpoint and request.endpoint.startswith('admin.employee') %}active{% endif %}">Employees</a>
+        <a href="{{ url_for('admin.employees_list') }}" class="{% if request.endpoint and (request.endpoint.startswith('admin.employee') or request.endpoint.startswith('admin.dsr')) %}active{% endif %}">DSRs</a>
         <a href="{{ url_for('admin.password_resets_list') }}" class="{% if request.endpoint and request.endpoint.startswith('admin.password_reset') %}active{% endif %}">Password Resets</a>
         {% if current_admin.is_primary %}
         <a href="{{ url_for('admin.admins_list') }}" class="{% if request.endpoint and request.endpoint.startswith('admin.admin') %}active{% endif %}">Admins</a>

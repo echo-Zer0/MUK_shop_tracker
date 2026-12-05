@@ -111,9 +111,11 @@ export function HomeScreen({navigation, employee, onLogout}: Props) {
             <OrganicIconOrb size={34} />
             <View>
               <Text style={styles.greeting}>
-                {employee ? employee.name : 'Field Employee'}
+                {employee ? employee.name : 'DSR'}
               </Text>
-              <Text style={styles.email}>{employee?.email ?? ''}</Text>
+              <Text style={styles.email}>
+                {employee?.phone || employee?.email || ''}
+              </Text>
             </View>
           </View>
           <TouchableOpacity

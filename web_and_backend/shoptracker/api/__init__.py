@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from flask import Blueprint, current_app, g, jsonify, request
+from sqlalchemy import or_
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from shoptracker.extensions import db, limiter
@@ -36,20 +37,22 @@ def health():
 @api_bp.post("/auth/login")
 @limiter.limit("10 per minute")
 def auth_login():
-    """Authenticate an active field employee and issue a signed JWT."""
+    """Authenticate an active DSR using DSR ID/phone or email and issue a signed JWT."""
     data = request.get_json(silent=True) or {}
-    email = normalize_email(str(data.get("email") or ""))
+    identifier = normalize_email(str(data.get("email") or data.get("dsr") or ""))
     password = str(data.get("password") or "")
-    if not email or not password:
-        return api_error("invalid_input", "Email and password are required.", 400)
+    if not identifier or not password:
+        return api_error("invalid_input", "DSR ID/email and password are required.", 400)
 
-    employee = Employee.query.filter_by(email=email).first()
+    employee = Employee.query.filter(
+        or_(Employee.email == identifier, Employee.phone == identifier)
+    ).first()
     if (
         employee is None
         or not employee.is_active
         or not check_password_hash(employee.password_hash, password)
     ):
-        return api_error("invalid_credentials", "Invalid email or password.", 401)
+        return api_error("invalid_credentials", "Invalid DSR credentials.", 401)
 
     token = issue_employee_token(employee)
     return (
@@ -60,6 +63,7 @@ def auth_login():
                     "id": employee.id,
                     "name": employee.name,
                     "email": employee.email,
+                    "phone": employee.phone or "",
                 },
             }
         ),
@@ -70,7 +74,7 @@ def auth_login():
 @api_bp.get("/me")
 @require_employee_auth
 def me():
-    """Return the authenticated employee's profile (also validates token)."""
+    """Return the authenticated DSR's profile (also validates token)."""
     emp = g.current_employee
     return (
         jsonify(
@@ -90,14 +94,16 @@ def me():
 @api_bp.post("/auth/forgot-password")
 @limiter.limit("5 per minute")
 def forgot_password():
-    """Create a pending reset request for active accounts with an anti-enumeration response."""
+    """Create a pending reset request for active DSR accounts with anti-enumeration response."""
     data = request.get_json(silent=True) or {}
-    email = normalize_email(str(data.get("email") or ""))
-    if not email or "@" not in email:
-        return api_error("invalid_input", "A valid email address is required.", 400)
+    identifier = normalize_email(str(data.get("email") or data.get("dsr") or ""))
+    if not identifier:
+        return api_error("invalid_input", "DSR ID or email address is required.", 400)
 
     raw_token = generate_reset_token()
-    employee = Employee.query.filter_by(email=email).first()
+    employee = Employee.query.filter(
+        or_(Employee.email == identifier, Employee.phone == identifier)
+    ).first()
     if employee is not None and employee.is_active:
         now = utc_now()
         window_hours = int(current_app.config["RESET_WINDOW_HOURS"])

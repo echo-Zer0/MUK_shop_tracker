@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}{{ dsr.name }} - DSR Details{% endblock %}
+{% block content %}
+<div class="actions-row" style="justify-content: space-between; margin-bottom: 1rem;">
+  <h1 style="margin: 0;">{{ dsr.name }}</h1>
+  <div class="actions-row">
+    <a class="btn" href="{{ url_for('admin.employees_list') }}">All DSRs</a>
+    <form method="post" action="{{ url_for('admin.employee_toggle', emp_id=dsr.id) }}" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn">{{ "Deactivate" if dsr.is_active else "Activate" }}</button>
+    </form>
+  </div>
+</div>
+
+<div class="grid-cards">
+  <section class="card">
+    <h2>DSR Profile</h2>
+    <form method="post" action="{{ url_for('admin.employee_edit', emp_id=dsr.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="name">Name *</label>
+      <input id="name" name="name" type="text" value="{{ dsr.name }}" required>
+
+      <label for="phone">DSR ID / Phone</label>
+      <input id="phone" name="phone" type="text" value="{{ dsr.phone or '' }}">
+
+      <label for="email">Email *</label>
+      <input id="email" name="email" type="email" value="{{ dsr.email }}" required>
+
+      <label for="extra_info">Extra Info</label>
+      <input id="extra_info" name="extra_info" type="text" value="{{ dsr.extra_info or '' }}">
+
+      <button type="submit" class="btn btn-primary">Save DSR Info</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Manual Password Reset</h2>
+    <p class="muted">Resetting password logs the DSR out of active mobile sessions.</p>
+    <form method="post" action="{{ url_for('admin.employee_reset_password', emp_id=dsr.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="new_password">New Password (min 8 chars)</label>
+      <input id="new_password" name="new_password" type="password" minlength="8" required>
+      <button type="submit" class="btn btn-danger" style="margin-top: 1rem;">Set New Password</button>
+    </form>
+  </section>
+</div>
+
+<section class="card">
+  <h2>Associated Shops ({{ associated_shops|length }})</h2>
+  {% if associated_shops %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>SL</th>
+          <th>Shop / Agent Name</th>
+          <th>Agent Number</th>
+          <th>Balance</th>
+          <th>Last Day CI</th>
+          <th>Last Day CO</th>
+          <th>Status</th>
+          <th>QR</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in associated_shops %}
+        <tr>
+          <td>{{ s.sl if s.sl is not none else "-" }}</td>
+          <td><a href="{{ url_for('admin.shop_detail', shop_id=s.id) }}">{{ s.shop_name }}</a></td>
+          <td>{{ s.agent_number or s.manager_phone or "-" }}</td>
+          <td>{{ "%.2f"|format(s.agent_balance) if s.agent_balance is not none else "-" }}</td>
+          <td>{{ "%.2f"|format(s.last_day_ci_amt) if s.last_day_ci_amt is not none else "-" }}</td>
+          <td>{{ "%.2f"|format(s.last_day_co_amt) if s.last_day_co_amt is not none else "-" }}</td>
+          <td>
+            {% if s.is_active %}
+              <span class="badge badge-ok">Active</span>
+            {% else %}
+              <span class="badge badge-danger">Inactive</span>
+            {% endif %}
+          </td>
+          <td><a class="btn btn-sm" href="{{ url_for('admin.shop_qr_png', shop_id=s.id) }}" target="_blank" rel="noopener">View QR</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No shops are assigned to this DSR yet.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Recent Visits by {{ dsr.name }} ({{ recent_visits|length }})</h2>
+  <p class="muted">Voice recordings are automatically deleted after 1 month ({{ config.RETENTION_DAYS }} days).</p>
+  {% if recent_visits %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Time</th>
+          <th>Day</th>
+          <th>Shop</th>
+          <th>Google Map</th>
+          <th>Audio ({{ app_timezone }})</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for v in recent_visits %}
+        <tr>
+          <td>{{ local_date(v.visit_time) }}</td>
+          <td>{{ local_time(v.visit_time) }}</td>
+          <td>{{ v.day_of_week }}</td>
+          <td><a href="{{ url_for('admin.shop_detail', shop_id=v.shop.id) }}">{{ v.shop.shop_name }}</a></td>
+          <td>
+            {% if v.gps_lat is not none and v.gps_lng is not none %}
+              <a class="btn btn-sm" href="https://maps.google.com/?q={{ v.gps_lat }},{{ v.gps_lng }}" target="_blank" rel="noopener">Google Map</a>
+            {% else %}
+              <span class="muted">No GPS</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if v.audio_filename %}
+              <audio controls preload="none" src="{{ url_for('admin.serve_recording', filename=v.audio_filename) }}"></audio>
+              <div class="muted">{{ v.duration_seconds }}s</div>
+            {% elif v.audio_deleted_at %}
+              <span class="muted">Recording expired</span>
+            {% else %}
+              <span class="muted">No audio ({{ v.duration_seconds }}s)</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No visits recorded by this DSR yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

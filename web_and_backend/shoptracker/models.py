@@ -74,11 +74,19 @@ class PasswordResetRequest(db.Model):
 
 
 class Shop(db.Model):
-    """Tracked shop location and QR token."""
+    """Tracked shop/agent location and QR token, optionally linked to a DSR."""
 
     __tablename__ = "shops"
 
     id = db.Column(db.Integer, primary_key=True)
+    dsr_id = db.Column(
+        db.Integer, db.ForeignKey("employees.id"), nullable=True, index=True
+    )
+    sl = db.Column(db.Integer, nullable=True)
+    agent_number = db.Column(db.String(64), nullable=True, index=True)
+    agent_balance = db.Column(db.Float, nullable=True)
+    last_day_ci_amt = db.Column(db.Float, nullable=True)
+    last_day_co_amt = db.Column(db.Float, nullable=True)
     shop_name = db.Column(db.String(255), nullable=False)
     location = db.Column(db.String(255), nullable=False)
     manager_name = db.Column(db.String(255), nullable=True)
@@ -90,6 +98,8 @@ class Shop(db.Model):
     qr_token = db.Column(db.String(64), unique=True, nullable=False)
     is_active = db.Column(db.Integer, nullable=False, default=1)
     created_at = db.Column(db.String(40), nullable=False, default=utc_now_iso)
+
+    dsr = db.relationship("Employee", backref=db.backref("shops", lazy=True))
 
 
 class Visit(db.Model):

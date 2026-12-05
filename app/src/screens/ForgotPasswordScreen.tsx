@@ -75,8 +75,8 @@ export function ForgotPasswordScreen({navigation}: Props) {
   const handleRequestReset = async () => {
     setError(null);
     setInfo(null);
-    if (!email.trim() || !email.includes('@')) {
-      setError('Please enter a valid email address.');
+    if (!email.trim()) {
+      setError('Please enter your DSR ID or email address.');
       return;
     }
 
@@ -153,19 +153,19 @@ export function ForgotPasswordScreen({navigation}: Props) {
           {!resetToken ? (
             <>
               <Text style={styles.muted}>
-                Enter your account email to submit a reset request for admin
+                Enter your DSR ID or email to submit a reset request for admin
                 approval.
               </Text>
-              <Text style={styles.label}>Email</Text>
+              <Text style={styles.label}>DSR ID / Email</Text>
               <TextInput
                 style={styles.input}
                 value={email}
                 onChangeText={setEmail}
-                placeholder="rahim@demo.local"
+                placeholder="19109152035 or rahim@demo.local"
                 placeholderTextColor={bioColors.placeholder}
                 autoCapitalize="none"
-                keyboardType="email-address"
-                accessibilityLabel="Email address"
+                keyboardType="default"
+                accessibilityLabel="DSR ID or Email address"
               />
               <TouchableOpacity
                 style={[styles.primaryBtn, loading && styles.disabledBtn]}

@@ -15,7 +15,7 @@
 
 {% if pending_resets_count > 0 %}
 <div class="flash flash-info">
-  <strong>Pending employee password resets: {{ pending_resets_count }}</strong>
+  <strong>Pending DSR password resets: {{ pending_resets_count }}</strong>
   — <a href="{{ url_for('admin.password_resets_list') }}">Review reset queue</a>
 </div>
 {% endif %}
@@ -30,7 +30,7 @@
     <div class="stat-value">{{ visits_week }}</div>
   </div>
   <div class="card">
-    <div class="muted">Active Employees</div>
+    <div class="muted">Active DSRs</div>
     <div class="stat-value">{{ active_employees }}</div>
   </div>
   <div class="card">
@@ -47,20 +47,26 @@
     <thead>
       <tr>
         <th>Shop</th>
+        <th>Assigned DSR</th>
         <th>Location</th>
         <th>Manager</th>
         <th>Phone</th>
-        <th>Details</th>
       </tr>
     </thead>
     <tbody>
       {% for shop in missed_shops %}
       <tr>
         <td><a href="{{ url_for('admin.shop_detail', shop_id=shop.id) }}">{{ shop.shop_name }}</a></td>
+        <td>
+          {% if shop.dsr %}
+            <a href="{{ url_for('admin.dsr_detail', emp_id=shop.dsr.id) }}">{{ shop.dsr.name }}</a>
+          {% else %}
+            <span class="muted">-</span>
+          {% endif %}
+        </td>
         <td>{{ shop.location }}</td>
         <td>{{ shop.manager_name or "-" }}</td>
         <td>{{ shop.manager_phone or "-" }}</td>
-        <td>{{ shop.manager_details or "-" }}</td>
       </tr>
       {% endfor %}
     </tbody>
