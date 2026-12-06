@@ -138,22 +138,13 @@ export function HomeScreen({navigation, employee, onLogout}: Props) {
           <Text style={styles.scanBtnText}>Scan Shop QR</Text>
         </TouchableOpacity>
 
-        <View style={styles.actionRow}>
-          <TouchableOpacity
-            style={[styles.secondaryActionBtn, styles.halfBtn]}
-            onPress={() => navigation.navigate('DailyReport')}
-            accessibilityRole="button"
-            accessibilityLabel="Daily DSR Report">
-            <Text style={styles.secondaryActionText}>Daily DSR Report</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.secondaryActionBtn, styles.halfBtn]}
-            onPress={() => navigation.navigate('ManageInfo')}
-            accessibilityRole="button"
-            accessibilityLabel="Edit DSR and Agents">
-            <Text style={styles.secondaryActionText}>Edit DSR &amp; Agents</Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          style={styles.secondaryActionBtn}
+          onPress={() => navigation.navigate('DailyReport')}
+          accessibilityRole="button"
+          accessibilityLabel="Daily DSR Report">
+          <Text style={styles.secondaryActionText}>Daily DSR Report</Text>
+        </TouchableOpacity>
 
         <TouchableOpacity
           style={styles.queueBanner}
@@ -235,20 +226,19 @@ const styles = StyleSheet.create({
   greeting: {fontSize: 19, fontWeight: '600', color: bioColors.textPrimary},
   email: {fontSize: 13, color: bioColors.textMuted, marginTop: 2},
   routeText: {fontSize: 13, color: bioColors.cyan, fontWeight: '600', marginTop: 2},
-  actionRow: {flexDirection: 'row', gap: 10, marginBottom: 14},
-  halfBtn: {flex: 1},
   secondaryActionBtn: {
     backgroundColor: bioColors.secondaryBg,
     borderColor: bioColors.secondaryBorder,
     borderWidth: 1,
     borderRadius: 9999,
-    paddingVertical: 11,
-    paddingHorizontal: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
     alignItems: 'center',
+    marginBottom: 14,
   },
   secondaryActionText: {
     color: bioColors.textPrimary,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
   },
   logoutBtn: {

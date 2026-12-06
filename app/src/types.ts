@@ -92,5 +92,4 @@ export type RootStackParamList = {
   };
   PendingUploads: undefined;
   DailyReport: undefined;
-  ManageInfo: undefined;
 };
