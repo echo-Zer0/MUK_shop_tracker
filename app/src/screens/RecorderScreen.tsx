@@ -237,7 +237,7 @@ export function RecorderScreen({route, navigation}: Props) {
           </View>
         </View>
         {managerName ? (
-          <Text style={styles.shopMeta}>Manager: {managerName}</Text>
+          <Text style={styles.shopMeta}>Agent: {managerName}</Text>
         ) : null}
         <Text style={styles.gpsBadge}>
           {gpsStatus === 'loading'
@@ -258,8 +258,8 @@ export function RecorderScreen({route, navigation}: Props) {
         </Text>
         <Text style={styles.timerHint}>
           {isRecording
-            ? 'Recording voice note (auto-stops at 30s)...'
-            : 'Record 3 to 30 seconds'}
+            ? 'Recording voice note (auto-stops at 60s)...'
+            : 'Record 3 to 60 seconds'}
         </Text>
       </View>
 

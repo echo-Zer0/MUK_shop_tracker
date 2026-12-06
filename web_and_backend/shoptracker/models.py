@@ -40,7 +40,7 @@ class Admin(db.Model):
 
 
 class Employee(db.Model):
-    """Field employee account used on the mobile app."""
+    """Field DSR account used on the mobile app."""
 
     __tablename__ = "employees"
 
@@ -48,6 +48,7 @@ class Employee(db.Model):
     name = db.Column(db.String(255), nullable=False)
     email = db.Column(db.String(255), unique=True, nullable=False)
     phone = db.Column(db.String(64), nullable=True)
+    route_name = db.Column(db.String(255), nullable=True)
     password_hash = db.Column(db.String(255), nullable=False)
     extra_info = db.Column(db.Text, nullable=True)
     is_active = db.Column(db.Integer, nullable=False, default=1)
@@ -56,7 +57,7 @@ class Employee(db.Model):
 
 
 class PasswordResetRequest(db.Model):
-    """Employee password reset request requiring admin approval."""
+    """DSR password reset request requiring admin approval."""
 
     __tablename__ = "password_reset_requests"
 
@@ -84,9 +85,6 @@ class Shop(db.Model):
     )
     sl = db.Column(db.Integer, nullable=True)
     agent_number = db.Column(db.String(64), nullable=True, index=True)
-    agent_balance = db.Column(db.Float, nullable=True)
-    last_day_ci_amt = db.Column(db.Float, nullable=True)
-    last_day_co_amt = db.Column(db.Float, nullable=True)
     shop_name = db.Column(db.String(255), nullable=False)
     location = db.Column(db.String(255), nullable=False)
     manager_name = db.Column(db.String(255), nullable=True)
@@ -136,8 +134,33 @@ class Visit(db.Model):
         return [f for f in self.flags.split(",") if f]
 
 
+class DsrReport(db.Model):
+    """Daily DSR target/transaction report submitted from the mobile app."""
+
+    __tablename__ = "dsr_reports"
+
+    id = db.Column(db.Integer, primary_key=True)
+    employee_id = db.Column(
+        db.Integer, db.ForeignKey("employees.id"), nullable=False, index=True
+    )
+    route_name = db.Column(db.String(255), nullable=True)
+    cash_in = db.Column(db.Float, nullable=False)
+    cash_out = db.Column(db.Float, nullable=False)
+    collection = db.Column(db.Float, nullable=False)
+    kyc_today = db.Column(db.Integer, nullable=False)
+    kyc_till_date = db.Column(db.Integer, nullable=False)
+    today_agent_hit = db.Column(db.Integer, nullable=False)
+    total_agent_qt = db.Column(db.Integer, nullable=False)
+    total_txn_target = db.Column(db.Float, nullable=False)
+    today_txn = db.Column(db.Float, nullable=False)
+    achievement = db.Column(db.Float, nullable=False)
+    submitted_at = db.Column(db.String(40), nullable=False, default=utc_now_iso, index=True)
+
+    employee = db.relationship("Employee", backref=db.backref("reports", lazy=True))
+
+
 class PendingImport(db.Model):
-    """Server-side storage for two-step JSON shop import previews."""
+    """Server-side storage for two-step CSV import previews."""
 
     __tablename__ = "pending_imports"
 

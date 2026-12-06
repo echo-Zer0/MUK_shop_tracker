@@ -5,9 +5,11 @@ import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {getMeApi} from '../api/auth';
 import {isNetworkError, setOnUnauthorized} from '../api/client';
 import {BiomimeticBackdrop} from '../components/BiomimeticBackdrop';
+import {DailyReportScreen} from '../screens/DailyReportScreen';
 import {ForgotPasswordScreen} from '../screens/ForgotPasswordScreen';
 import {HomeScreen} from '../screens/HomeScreen';
 import {LoginScreen} from '../screens/LoginScreen';
+import {ManageInfoScreen} from '../screens/ManageInfoScreen';
 import {PendingUploadsScreen} from '../screens/PendingUploadsScreen';
 import {RecorderScreen} from '../screens/RecorderScreen';
 import {ScannerScreen} from '../screens/ScannerScreen';
@@ -113,6 +115,21 @@ export function AppNavigator() {
               component={PendingUploadsScreen}
               options={{title: 'Pending Uploads'}}
             />
+            <Stack.Screen
+              name="DailyReport"
+              component={DailyReportScreen}
+              options={{title: 'Daily DSR Report'}}
+            />
+            <Stack.Screen
+              name="ManageInfo"
+              options={{title: 'Edit DSR & Agents'}}>
+              {() => (
+                <ManageInfoScreen
+                  employee={employee}
+                  onEmployeeUpdated={emp => setEmployee(emp)}
+                />
+              )}
+            </Stack.Screen>
           </>
         ) : (
           <>

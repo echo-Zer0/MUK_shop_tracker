@@ -17,11 +17,14 @@
     <h2>DSR Profile</h2>
     <form method="post" action="{{ url_for('admin.employee_edit', emp_id=dsr.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label for="name">Name *</label>
+      <label for="name">DSR Name *</label>
       <input id="name" name="name" type="text" value="{{ dsr.name }}" required>
 
-      <label for="phone">DSR ID / Phone</label>
+      <label for="phone">DSR Number</label>
       <input id="phone" name="phone" type="text" value="{{ dsr.phone or '' }}">
+
+      <label for="route_name">Route Name</label>
+      <input id="route_name" name="route_name" type="text" value="{{ dsr.route_name or '' }}" placeholder="Meherpur Sodor">
 
       <label for="email">Email *</label>
       <input id="email" name="email" type="email" value="{{ dsr.email }}" required>
@@ -46,18 +49,47 @@
 </div>
 
 <section class="card">
-  <h2>Associated Shops ({{ associated_shops|length }})</h2>
+  <h2>DSR Daily Reports ({{ reports|length }})</h2>
+  {% if reports %}
+  <div class="grid-cards">
+    {% for r in reports %}
+    <div class="card" style="margin-bottom: 0;">
+      <p style="margin: 0 0 0.5rem;">
+        <strong>Date :</strong> {{ local_date(r.submitted_at) }}<br>
+        <strong>Route Name:</strong> {{ r.route_name or dsr.route_name or "-" }}<br>
+        <strong>DSR Name :</strong> {{ dsr.name }}
+      </p>
+      <hr>
+      <p style="margin: 0;">
+        <strong>Cash In:</strong> {{ fmt_num(r.cash_in) }}<br>
+        <strong>Cash Out:</strong> {{ fmt_num(r.cash_out) }}<br>
+        <strong>Collection:</strong> {{ fmt_num(r.collection) }}<br>
+        <strong>KYC Today:</strong> {{ r.kyc_today }}<br>
+        <strong>KYC Till date:</strong> {{ r.kyc_till_date }}<br>
+        <strong>Today Agent Hit:</strong> {{ r.today_agent_hit }}<br>
+        <strong>Total Agent Qt :</strong> {{ r.total_agent_qt }}<br>
+        <strong>Total TXN Target :</strong> {{ fmt_num(r.total_txn_target) }}<br>
+        <strong>Today TXN:</strong> {{ fmt_num(r.today_txn) }}<br>
+        <strong>Achievement :</strong> {{ fmt_num(r.achievement) }}
+      </p>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">No daily reports submitted by this DSR yet.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Associated Shops / Agents ({{ associated_shops|length }})</h2>
   {% if associated_shops %}
   <div class="table-wrap">
     <table>
       <thead>
         <tr>
-          <th>SL</th>
           <th>Shop / Agent Name</th>
           <th>Agent Number</th>
-          <th>Balance</th>
-          <th>Last Day CI</th>
-          <th>Last Day CO</th>
+          <th>Location / Route</th>
           <th>Status</th>
           <th>QR</th>
         </tr>
@@ -65,12 +97,9 @@
       <tbody>
         {% for s in associated_shops %}
         <tr>
-          <td>{{ s.sl if s.sl is not none else "-" }}</td>
           <td><a href="{{ url_for('admin.shop_detail', shop_id=s.id) }}">{{ s.shop_name }}</a></td>
           <td>{{ s.agent_number or s.manager_phone or "-" }}</td>
-          <td>{{ "%.2f"|format(s.agent_balance) if s.agent_balance is not none else "-" }}</td>
-          <td>{{ "%.2f"|format(s.last_day_ci_amt) if s.last_day_ci_amt is not none else "-" }}</td>
-          <td>{{ "%.2f"|format(s.last_day_co_amt) if s.last_day_co_amt is not none else "-" }}</td>
+          <td>{{ s.location }}</td>
           <td>
             {% if s.is_active %}
               <span class="badge badge-ok">Active</span>
@@ -100,7 +129,7 @@
           <th>Date</th>
           <th>Time</th>
           <th>Day</th>
-          <th>Shop</th>
+          <th>Shop / Agent</th>
           <th>Google Map</th>
           <th>Audio ({{ app_timezone }})</th>
         </tr>

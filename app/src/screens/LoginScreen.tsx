@@ -25,21 +25,21 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Login'> & {
 };
 
 export function LoginScreen({navigation, onLoginSuccess}: Props) {
-  const [email, setEmail] = useState('');
+  const [dsrNumber, setDsrNumber] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleLogin = async () => {
     setError(null);
-    if (!email.trim() || !password) {
-      setError('Please enter your email and password.');
+    if (!dsrNumber.trim() || !password) {
+      setError('Please enter your DSR number and password.');
       return;
     }
 
     setLoading(true);
     try {
-      const res = await loginApi(email, password);
+      const res = await loginApi(dsrNumber, password);
       await saveAuthSession(res.token, res.employee);
       onLoginSuccess(res.employee);
     } catch (err) {
@@ -65,20 +65,20 @@ export function LoginScreen({navigation, onLoginSuccess}: Props) {
 
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
-        <Text style={styles.label}>DSR ID / Email</Text>
+        <Text style={styles.label}>DSR Number</Text>
         <TextInput
           style={styles.input}
-          value={email}
-          onChangeText={setEmail}
-          placeholder="19109152035 or rahim@demo.local"
+          value={dsrNumber}
+          onChangeText={setDsrNumber}
+          placeholder="019109152035"
           placeholderTextColor={bioColors.placeholder}
           autoCapitalize="none"
-          keyboardType="default"
+          keyboardType="phone-pad"
           autoCorrect={false}
-          accessibilityLabel="DSR ID or Email address"
+          accessibilityLabel="DSR Number"
         />
 
-        <Text style={styles.label}>Password</Text>
+        <Text style={styles.label}>DSR Password</Text>
         <TextInput
           style={styles.input}
           value={password}

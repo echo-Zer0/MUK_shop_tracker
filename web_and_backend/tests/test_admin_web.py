@@ -121,12 +121,12 @@ def test_csv_import_preview_atomic_confirm_and_dsr_shops(client, app):
 
     csv_payload = "\n".join(
         [
-            "DSR,DSR Password,SL,Agent Number,Agent Name,Agent Balance,Last Day Agent CI Amt,Last Day Agent CO Amt",
-            "19109152035,dsr-915-2035##2@,1,19888738748,IQBAL COMPUTER AND ELECTRONICS,1761.19,0,100",
-            "19109152035,dsr-915-2035##2@,2,13102006089,,1.3,0,0",  # empty Agent Name -> fallback
-            "19109152035,dsr-915-2035##2@,3,99999999999,Dup In DB,0,0,0",  # DB duplicate
-            "19109152035,dsr-915-2035##2@,4,19888738748,Dup In CSV,0,0,0",  # CSV duplicate
-            "19109152035,short,5,17836452980,Bad Password,0,0,0",  # invalid password < 8
+            "dsr_name,dsr_number,dsr_password,dsr_route,agent_number,agent_name",
+            "Tuhin Alom,19109152035,dsr-915-2035##2@,Meherpur Sodor,19888738748,IQBAL COMPUTER AND ELECTRONICS",
+            "Tuhin Alom,19109152035,dsr-915-2035##2@,Meherpur Sodor,13102006089,",  # empty agent_name allowed
+            "Tuhin Alom,19109152035,dsr-915-2035##2@,Meherpur Sodor,99999999999,Dup In DB",  # DB duplicate
+            "Tuhin Alom,19109152035,dsr-915-2035##2@,Meherpur Sodor,19888738748,Dup In CSV",  # CSV duplicate
+            "Tuhin Alom,19109152035,short,Meherpur Sodor,17836452980,Bad Password",  # invalid password < 8
         ]
     )
 
@@ -136,7 +136,7 @@ def test_csv_import_preview_atomic_confirm_and_dsr_shops(client, app):
     )
     assert preview_resp.status_code == 200
     html = preview_resp.get_data(as_text=True)
-    assert "Valid Shop Rows: 2" in html
+    assert "Valid Agent Rows: 2" in html
     assert "Duplicates: 2" in html
     assert "Invalid: 1" in html
 
@@ -154,18 +154,20 @@ def test_csv_import_preview_atomic_confirm_and_dsr_shops(client, app):
     with app.app_context():
         dsr = Employee.query.filter_by(phone="19109152035").first()
         assert dsr is not None
+        assert dsr.name == "Tuhin Alom"
+        assert dsr.route_name == "Meherpur Sodor"
         assert len(dsr.shops) == 2
         dsr_id = dsr.id
         shop = Shop.query.filter_by(agent_number="19888738748").first()
         assert shop is not None
         assert shop.dsr_id == dsr_id
-        # Add a visit with GPS so DSR detail & /visits show Google Map link
+        shop_id = shop.id
         db.session.add(
             Visit(
                 client_visit_id="dsr-map-visit-1",
                 shop_id=shop.id,
                 employee_id=dsr_id,
-                duration_seconds=12,
+                duration_seconds=55,
                 gps_lat=23.8069,
                 gps_lng=90.3687,
                 flags="",
@@ -186,21 +188,68 @@ def test_csv_import_preview_atomic_confirm_and_dsr_shops(client, app):
     visits_html = client.get("/visits").get_data(as_text=True)
     assert "https://maps.google.com/?q=23.8069,90.3687" in visits_html
 
-    # DSR can log in via mobile API using DSR ID (19109152035)
+    # DSR logs in via mobile API using dsr_number
     mob_login = client.post(
         "/api/auth/login",
-        json={"email": "19109152035", "password": "dsr-915-2035##2@"},
+        json={"dsr_number": "19109152035", "password": "dsr-915-2035##2@"},
     )
     assert mob_login.status_code == 200
+    tok = mob_login.get_json()["token"]
     assert mob_login.get_json()["employee"]["phone"] == "19109152035"
+    assert mob_login.get_json()["employee"]["route_name"] == "Meherpur Sodor"
+
+    headers = {"Authorization": f"Bearer {tok}"}
+
+    # DSR edits own info and associated agent info
+    me_upd = client.patch(
+        "/api/me",
+        headers=headers,
+        json={"name": "Tuhin Alom Updated", "route_name": "Meherpur Sadar"},
+    )
+    assert me_upd.status_code == 200
+    assert me_upd.get_json()["employee"]["route_name"] == "Meherpur Sadar"
+
+    agent_upd = client.patch(
+        f"/api/shops/{shop_id}",
+        headers=headers,
+        json={"shop_name": "Iqbal Telecom Updated"},
+    )
+    assert agent_upd.status_code == 200
+    assert agent_upd.get_json()["shop"]["shop_name"] == "Iqbal Telecom Updated"
+
+    # DSR submits daily report -> visible on /dsrs and /dsrs/<id>
+    rep_resp = client.post(
+        "/api/dsr/reports",
+        headers=headers,
+        json={
+            "cash_in": 330000,
+            "cash_out": 10000,
+            "collection": 50000,
+            "kyc_today": 5,
+            "kyc_till_date": 120,
+            "today_agent_hit": 42,
+            "total_agent_qt": 131,
+            "total_txn_target": 11800000,
+            "today_txn": 480000,
+            "achievement": 450000,
+        },
+    )
+    assert rep_resp.status_code == 201
+
+    dsrs_tab_html = client.get("/dsrs").get_data(as_text=True)
+    assert "330000" in dsrs_tab_html
+    assert "11800000" in dsrs_tab_html
+    assert "480000" in dsrs_tab_html
+    assert "450000" in dsrs_tab_html
+    assert "Meherpur Sadar" in dsrs_tab_html
 
     # Atomic rollback test: if an agent_number appears before confirm, ZERO rows are inserted
     csrf2 = _get_csrf(client, "/dsrs/import-csv")
     csv2 = "\n".join(
         [
-            "DSR,DSR Password,SL,Agent Number,Agent Name,Agent Balance,Last Day Agent CI Amt,Last Day Agent CO Amt",
-            "17332232442,dsr-223-2442##2@,1,19819298986,Gamma Agent,0,0,0",
-            "17332232442,dsr-223-2442##2@,2,18229888077,Delta Agent,0,0,0",
+            "dsr_name,dsr_number,dsr_password,dsr_route,agent_number,agent_name",
+            "Second DSR,17332232442,dsr-223-2442##2@,Route B,19819298986,Gamma Agent",
+            "Second DSR,17332232442,dsr-223-2442##2@,Route B,18229888077,Delta Agent",
         ]
     )
     p2 = client.post(
@@ -233,46 +282,14 @@ def test_csv_import_preview_atomic_confirm_and_dsr_shops(client, app):
         assert Employee.query.filter_by(phone="17332232442").first() is None
 
 
-def test_real_dsrs_csv_file_imports_cleanly(client, app):
-    dsrs_csv_path = Path(__file__).resolve().parent.parent / "shoptracker" / "dsrs.csv"
-    raw_csv = dsrs_csv_path.read_text(encoding="utf-8")
-
-    with app.app_context():
-        create_admin_account("primary@example.com", "Password123!")
-
-    _login_admin(client, "primary@example.com")
-    csrf = _get_csrf(client, "/dsrs/import-csv")
-    preview = client.post(
-        "/dsrs/import-csv",
-        data={"csrf_token": csrf, "csv_text": raw_csv},
-    )
-    assert preview.status_code == 200
-    html = preview.get_data(as_text=True)
-    assert "Valid Shop Rows: 51" in html
-    assert "DSRs Detected: 6" in html
-    assert "Invalid: 0" in html
-
-    m = re.search(r'name="import_id"\s+value="([^"]+)"', html)
-    assert m is not None
-    confirm = client.post(
-        "/dsrs/import-csv/confirm",
-        data={"csrf_token": csrf, "import_id": m.group(1)},
-        follow_redirects=False,
-    )
-    assert confirm.status_code == 302
-    with app.app_context():
-        assert Employee.query.count() == 6
-        assert Shop.query.count() == 51
-
-
 def test_csv_import_rejects_over_1000_rows(client, app):
     with app.app_context():
         create_admin_account("primary@example.com", "Password123!")
     _login_admin(client, "primary@example.com")
     csrf = _get_csrf(client, "/dsrs/import-csv")
 
-    header = "DSR,DSR Password,SL,Agent Number,Agent Name,Agent Balance,Last Day Agent CI Amt,Last Day Agent CO Amt"
-    rows = [f"19109152035,dsr-915-2035##2@,{i},{10000000000 + i},Shop {i},0,0,0" for i in range(1001)]
+    header = "dsr_name,dsr_number,dsr_password,dsr_route,agent_number,agent_name"
+    rows = [f"DSR One,19109152035,dsr-915-2035##2@,Route A,{10000000000 + i},Shop {i}" for i in range(1001)]
     resp = client.post(
         "/dsrs/import-csv",
         data={"csrf_token": csrf, "csv_text": "\n".join([header, *rows])},

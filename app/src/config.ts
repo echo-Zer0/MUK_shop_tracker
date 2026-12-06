@@ -5,6 +5,6 @@
 export const API_BASE_URL = 'http://localhost:5000';
 
 export const QR_PREFIX = 'SHOPTRACK:';
-export const MAX_RECORDING_SECONDS = 30;
+export const MAX_RECORDING_SECONDS = 60;
 export const MIN_RECORDING_SECONDS = 3;
 export const GPS_TIMEOUT_MS = 10000;

@@ -62,6 +62,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             "format_local": lambda iso, fmt="%d-%m-%Y %I:%M %p": format_local(iso, tz_name, fmt),
             "local_date": lambda iso: local_date_str(iso, tz_name),
             "local_time": lambda iso: local_time_str(iso, tz_name),
+            "fmt_num": lambda n: str(int(n)) if float(n).is_integer() else f"{float(n):.2f}",
         }
 
     @app.errorhandler(429)

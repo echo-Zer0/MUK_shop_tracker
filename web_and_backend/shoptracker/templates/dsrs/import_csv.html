@@ -1,14 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Import DSRs &amp; Shops (CSV) - Shop Visit Tracker{% endblock %}
+{% block title %}Import DSRs &amp; Agents (CSV) - Shop Visit Tracker{% endblock %}
 {% block content %}
 <div class="actions-row" style="justify-content: space-between; margin-bottom: 1rem;">
-  <h1 style="margin: 0;">Bulk Import DSRs &amp; Shops (CSV)</h1>
+  <h1 style="margin: 0;">Bulk Import DSRs &amp; Agents (CSV)</h1>
   <a class="btn" href="{{ url_for('admin.employees_list') }}">Back to DSRs</a>
 </div>
 
 <p class="muted">
-  Upload a CSV matching <code>dsrs.csv</code> columns:
-  <code>DSR, DSR Password, SL, Agent Number, Agent Name, Agent Balance, Last Day Agent CI Amt, Last Day Agent CO Amt</code>
+  Required CSV header:
+  <code>dsr_name,dsr_number,dsr_password,dsr_route,agent_number,agent_name</code>
+  (leave <code>agent_name</code> empty if not given).
 </p>
 
 <section class="card">
@@ -19,7 +20,7 @@
     <input id="csv_file" name="csv_file" type="file" accept=".csv,text/csv">
 
     <label for="csv_text">Or paste CSV text</label>
-    <textarea id="csv_text" name="csv_text" rows="8" placeholder="DSR,DSR Password,SL,Agent Number,Agent Name,Agent Balance,Last Day Agent CI Amt,Last Day Agent CO Amt&#10;19109152035,dsr-915-2035##2@,1,19888738748,IQBAL COMPUTER AND ELECTRONICS,1761.19,0,100">{{ raw_csv }}</textarea>
+    <textarea id="csv_text" name="csv_text" rows="8" placeholder="dsr_name,dsr_number,dsr_password,dsr_route,agent_number,agent_name&#10;Tuhin Alom,019109152035,dsr-915-2035##2@,Meherpur Sodor,019888738748,Iqbal Telecom">{{ raw_csv }}</textarea>
 
     <button type="submit" class="btn btn-primary">Preview CSV Import</button>
   </form>
@@ -29,7 +30,7 @@
 <section class="card">
   <h2>Step 2: Preview Results</h2>
   <p>
-    <span class="badge badge-ok">Valid Shop Rows: {{ preview.valid|length }}</span>
+    <span class="badge badge-ok">Valid Agent Rows: {{ preview.valid|length }}</span>
     <span class="badge badge-ok">DSRs Detected: {{ preview.dsrs|length }}</span>
     <span class="badge badge-warn">Duplicates: {{ preview.duplicates|length }}</span>
     <span class="badge badge-danger">Invalid: {{ preview.invalid|length }}</span>
@@ -39,7 +40,7 @@
   <form method="post" action="{{ url_for('admin.dsrs_import_confirm') }}" style="margin-bottom: 1rem;">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="import_id" value="{{ preview.import_id }}">
-    <button type="submit" class="btn btn-primary">Confirm &amp; Import {{ preview.valid|length }} Shop(s) across {{ preview.dsrs|length }} DSR(s)</button>
+    <button type="submit" class="btn btn-primary">Confirm &amp; Import {{ preview.valid|length }} Agent(s) across {{ preview.dsrs|length }} DSR(s)</button>
   </form>
   {% endif %}
 
@@ -47,11 +48,13 @@
   <h3>DSRs in This Import</h3>
   <div class="table-wrap" style="margin-bottom: 1rem;">
     <table>
-      <thead><tr><th>DSR ID / Phone</th><th>Account</th><th>Valid Shops</th></tr></thead>
+      <thead><tr><th>DSR Name</th><th>DSR Number</th><th>Route</th><th>Account</th><th>Valid Agents</th></tr></thead>
       <tbody>
         {% for d in preview.dsrs %}
         <tr>
-          <td>{{ d.dsr_code }}</td>
+          <td>{{ d.dsr_name }}</td>
+          <td>{{ d.dsr_number }}</td>
+          <td>{{ d.dsr_route }}</td>
           <td>{{ "New DSR account" if d.is_new else "Existing DSR account" }}</td>
           <td>{{ d.shop_count }}</td>
         </tr>
@@ -79,10 +82,10 @@
   <h3>Duplicates ({{ preview.duplicates|length }})</h3>
   <div class="table-wrap" style="margin-bottom: 1rem;">
     <table>
-      <thead><tr><th>Row</th><th>DSR</th><th>Agent Number</th><th>Shop Name</th><th>Reason</th></tr></thead>
+      <thead><tr><th>Row</th><th>DSR</th><th>Agent Number</th><th>Agent Name</th><th>Reason</th></tr></thead>
       <tbody>
         {% for r in preview.duplicates %}
-        <tr><td>#{{ r.row_num }}</td><td>{{ r.dsr_code }}</td><td>{{ r.agent_number }}</td><td>{{ r.shop_name }}</td><td>{{ r.reason }}</td></tr>
+        <tr><td>#{{ r.row_num }}</td><td>{{ r.dsr_number }}</td><td>{{ r.agent_number }}</td><td>{{ r.agent_name or "-" }}</td><td>{{ r.reason }}</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -96,26 +99,22 @@
       <thead>
         <tr>
           <th>Row</th>
-          <th>DSR</th>
-          <th>SL</th>
+          <th>DSR Name</th>
+          <th>DSR Number</th>
+          <th>Route</th>
           <th>Agent Number</th>
-          <th>Shop / Agent Name</th>
-          <th>Balance</th>
-          <th>Last Day CI</th>
-          <th>Last Day CO</th>
+          <th>Agent Name</th>
         </tr>
       </thead>
       <tbody>
         {% for r in preview.valid %}
         <tr>
           <td>#{{ r.row_num }}</td>
-          <td>{{ r.dsr_code }}</td>
-          <td>{{ r.sl if r.sl is not none else "-" }}</td>
+          <td>{{ r.dsr_name }}</td>
+          <td>{{ r.dsr_number }}</td>
+          <td>{{ r.dsr_route or "-" }}</td>
           <td>{{ r.agent_number }}</td>
-          <td>{{ r.shop_name }}</td>
-          <td>{{ "%.2f"|format(r.agent_balance) }}</td>
-          <td>{{ "%.2f"|format(r.last_day_ci_amt) }}</td>
-          <td>{{ "%.2f"|format(r.last_day_co_amt) }}</td>
+          <td>{{ r.agent_name or "(empty — uses Agent " ~ r.agent_number ~ ")" }}</td>
         </tr>
         {% endfor %}
       </tbody>

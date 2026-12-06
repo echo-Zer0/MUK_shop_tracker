@@ -1,4 +1,4 @@
-"""QR code image generation with shop name caption."""
+"""QR code image generation with header and shop name caption."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def _load_font(size: int = 18) -> ImageFont.ImageFont:
 
 
 def render_shop_qr_png(qr_token: str, shop_name: str, location: str = "") -> bytes:
-    """Render a PNG QR code for SHOPTRACK:<qr_token> with shop name caption below."""
+    """Render a PNG QR code for SHOPTRACK:<qr_token> with header and shop name caption."""
     payload = f"SHOPTRACK:{qr_token}"
     qr = qrcode.QRCode(
         version=None,
@@ -35,28 +35,45 @@ def render_shop_qr_png(qr_token: str, shop_name: str, location: str = "") -> byt
     qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
 
     qr_w, qr_h = qr_img.size
+    padding_top = 42
     padding_bottom = 64
-    canvas_w = max(qr_w, 320)
-    canvas_h = qr_h + padding_bottom
+    canvas_w = max(qr_w, 360)
+    canvas_h = padding_top + qr_h + padding_bottom
     canvas = Image.new("RGB", (canvas_w, canvas_h), "white")
 
-    qr_x = (canvas_w - qr_w) // 2
-    canvas.paste(qr_img, (qr_x, 0))
-
     draw = ImageDraw.Draw(canvas)
+    header_font = _load_font(15)
+    header_text = "Thanks from MUK distribution house"
+    hbbox = draw.textbbox((0, 0), header_text, font=header_font)
+    header_w = hbbox[2] - hbbox[0]
+    draw.text(((canvas_w - header_w) // 2, 12), header_text, fill="black", font=header_font)
+
+    qr_x = (canvas_w - qr_w) // 2
+    canvas.paste(qr_img, (qr_x, padding_top))
+
     title_font = _load_font(18)
     sub_font = _load_font(13)
 
     title_text = shop_name[:40]
     bbox = draw.textbbox((0, 0), title_text, font=title_font)
     text_w = bbox[2] - bbox[0]
-    draw.text(((canvas_w - text_w) // 2, qr_h + 6), title_text, fill="black", font=title_font)
+    draw.text(
+        ((canvas_w - text_w) // 2, padding_top + qr_h + 6),
+        title_text,
+        fill="black",
+        font=title_font,
+    )
 
     if location:
         loc_text = location[:48]
         lbbox = draw.textbbox((0, 0), loc_text, font=sub_font)
         loc_w = lbbox[2] - lbbox[0]
-        draw.text(((canvas_w - loc_w) // 2, qr_h + 32), loc_text, fill="#444444", font=sub_font)
+        draw.text(
+            ((canvas_w - loc_w) // 2, padding_top + qr_h + 32),
+            loc_text,
+            fill="#444444",
+            font=sub_font,
+        )
 
     buf = io.BytesIO()
     canvas.save(buf, format="PNG")

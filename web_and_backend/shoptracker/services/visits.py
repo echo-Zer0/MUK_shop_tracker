@@ -162,9 +162,9 @@ def process_visit_submission(
             "invalid_duration", "duration_seconds must be an integer.", 400
         ) from exc
 
-    if duration_seconds < 3 or duration_seconds > 31:
+    if duration_seconds < 3 or duration_seconds > 61:
         raise VisitValidationError(
-            "invalid_duration", "Recording duration must be between 3 and 31 seconds.", 400
+            "invalid_duration", "Recording duration must be between 3 and 61 seconds.", 400
         )
 
     _validate_audio(audio_file, float(current_app.config["MAX_AUDIO_MB"]))

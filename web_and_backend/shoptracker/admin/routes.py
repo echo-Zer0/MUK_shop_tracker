@@ -26,7 +26,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from shoptracker.admin import admin_bp
 from shoptracker.cli import cleanup_old_recordings
 from shoptracker.extensions import db, limiter
-from shoptracker.models import Admin, Employee, PasswordResetRequest, Shop, Visit
+from shoptracker.models import Admin, DsrReport, Employee, PasswordResetRequest, Shop, Visit
 from shoptracker.services.admins import (
     create_admin_account,
     get_current_admin,
@@ -533,9 +533,15 @@ def shop_qr_png(shop_id: int):
 @require_admin
 def employees_list():
     """List DSRs or create a new DSR."""
+    recent_reports = (
+        DsrReport.query.order_by(DsrReport.submitted_at.desc(), DsrReport.id.desc())
+        .limit(50)
+        .all()
+    )
     if request.method == "POST":
         name = (request.form.get("name") or "").strip()
         phone = (request.form.get("phone") or "").strip()[:64] or None
+        route_name = (request.form.get("route_name") or "").strip()[:255] or None
         raw_email = normalize_email(request.form.get("email") or "")
         password = request.form.get("password") or ""
         extra_info = (request.form.get("extra_info") or "").strip() or None
@@ -546,26 +552,27 @@ def employees_list():
             name = f"DSR {phone}"
 
         if not name or "@" not in raw_email:
-            flash("Valid name (or DSR ID/phone) and email are required.", "error")
+            flash("Valid name (or DSR number) and email are required.", "error")
             employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
-            return render_template("employees/list.html", employees=employees), 400
+            return render_template("employees/list.html", employees=employees, recent_reports=recent_reports), 400
         if len(password) < 8:
             flash("Initial password must be at least 8 characters.", "error")
             employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
-            return render_template("employees/list.html", employees=employees), 400
+            return render_template("employees/list.html", employees=employees, recent_reports=recent_reports), 400
         if Employee.query.filter_by(email=raw_email).first() is not None:
             flash("A DSR with that email already exists.", "error")
             employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
-            return render_template("employees/list.html", employees=employees), 400
+            return render_template("employees/list.html", employees=employees, recent_reports=recent_reports), 400
         if phone and Employee.query.filter_by(phone=phone).first() is not None:
-            flash("A DSR with that DSR ID / phone already exists.", "error")
+            flash("A DSR with that DSR number already exists.", "error")
             employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
-            return render_template("employees/list.html", employees=employees), 400
+            return render_template("employees/list.html", employees=employees, recent_reports=recent_reports), 400
 
         emp = Employee(
             name=name[:255],
             email=raw_email[:255],
             phone=phone,
+            route_name=route_name,
             password_hash=generate_password_hash(password),
             extra_info=extra_info,
             is_active=1,
@@ -578,14 +585,14 @@ def employees_list():
         return redirect(url_for("admin.employees_list"))
 
     employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
-    return render_template("employees/list.html", employees=employees)
+    return render_template("employees/list.html", employees=employees, recent_reports=recent_reports)
 
 
 @admin_bp.get("/dsrs/<int:emp_id>")
 @admin_bp.get("/employees/<int:emp_id>")
 @require_admin
 def dsr_detail(emp_id: int):
-    """Show DSR details, all shops associated with the DSR, and recent visits with Google Map links."""
+    """Show DSR details, associated shops, daily reports, and recent visits."""
     emp = db.session.get(Employee, emp_id)
     if emp is None:
         abort(404)
@@ -601,11 +608,18 @@ def dsr_detail(emp_id: int):
         .limit(50)
         .all()
     )
+    reports = (
+        DsrReport.query.filter_by(employee_id=emp.id)
+        .order_by(DsrReport.submitted_at.desc(), DsrReport.id.desc())
+        .limit(50)
+        .all()
+    )
     return render_template(
         "dsrs/detail.html",
         dsr=emp,
         associated_shops=associated_shops,
         recent_visits=recent_visits,
+        reports=reports,
     )
 
 
@@ -621,6 +635,7 @@ def employee_edit(emp_id: int):
     name = (request.form.get("name") or "").strip()
     email = normalize_email(request.form.get("email") or "")
     phone = (request.form.get("phone") or "").strip()[:64] or None
+    route_name = (request.form.get("route_name") or "").strip()[:255] or None
     extra_info = (request.form.get("extra_info") or "").strip() or None
 
     if not name or "@" not in email:
@@ -635,6 +650,7 @@ def employee_edit(emp_id: int):
     emp.name = name[:255]
     emp.email = email[:255]
     emp.phone = phone
+    emp.route_name = route_name
     emp.extra_info = extra_info
     db.session.commit()
     flash(f"Updated DSR '{emp.name}'.", "success")

@@ -342,8 +342,21 @@ def test_audio_validation_rules(client, app):
     assert r_big.status_code == 400
     assert r_big.get_json()["error"]["code"] == "audio_too_large"
 
-    # Duration outside 3..31
-    for bad_dur in ("2", "32"):
+    # Duration 60s (1 minute) accepted; outside 3..61 rejected
+    ok_60 = client.post(
+        "/api/visits",
+        headers=headers,
+        data={
+            "qr_token": "qr_audio",
+            "client_visit_id": "d_60_ok",
+            "duration_seconds": "60",
+            "audio": _audio_file(),
+        },
+        content_type="multipart/form-data",
+    )
+    assert ok_60.status_code == 201
+
+    for bad_dur in ("2", "62"):
         r_dur = client.post(
             "/api/visits",
             headers=headers,

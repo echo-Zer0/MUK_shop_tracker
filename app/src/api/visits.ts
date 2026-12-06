@@ -1,6 +1,12 @@
 import {Platform} from 'react-native';
 import {apiClient} from './client';
-import {QueueItem, VerifiedShop, VisitSummary} from '../types';
+import {
+  DsrReportInput,
+  DsrShop,
+  QueueItem,
+  VerifiedShop,
+  VisitSummary,
+} from '../types';
 
 export async function verifyQrApi(qrToken: string): Promise<VerifiedShop> {
   const resp = await apiClient.post<VerifiedShop>('/api/qr/verify', {
@@ -46,4 +52,32 @@ export async function getMyVisitsApi(limit = 5): Promise<VisitSummary[]> {
     `/api/visits/mine?limit=${limit}`,
   );
   return resp.data.visits;
+}
+
+export async function getMyShopsApi(): Promise<DsrShop[]> {
+  const resp = await apiClient.get<{shops: DsrShop[]}>('/api/dsr/shops');
+  return resp.data.shops;
+}
+
+export async function updateDsrShopApi(
+  shopId: number,
+  payload: {
+    shop_name?: string;
+    location?: string;
+    agent_number?: string;
+    manager_name?: string;
+    manager_details?: string;
+  },
+): Promise<DsrShop> {
+  const resp = await apiClient.patch<{shop: DsrShop}>(
+    `/api/shops/${shopId}`,
+    payload,
+  );
+  return resp.data.shop;
+}
+
+export async function submitDsrReportApi(
+  payload: DsrReportInput,
+): Promise<void> {
+  await apiClient.post('/api/dsr/reports', payload);
 }

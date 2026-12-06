@@ -3,6 +3,31 @@ export interface Employee {
   name: string;
   email: string;
   phone?: string;
+  route_name?: string;
+}
+
+export interface DsrShop {
+  id: number;
+  shop_name: string;
+  location: string;
+  agent_number: string;
+  manager_name: string;
+  manager_phone: string;
+  manager_details: string;
+  is_active: boolean;
+}
+
+export interface DsrReportInput {
+  cash_in: number;
+  cash_out: number;
+  collection: number;
+  kyc_today: number;
+  kyc_till_date: number;
+  today_agent_hit: number;
+  total_agent_qt: number;
+  total_txn_target: number;
+  today_txn: number;
+  achievement: number;
 }
 
 export interface VerifiedShop {
@@ -66,4 +91,6 @@ export type RootStackParamList = {
     recordedAtClient: string;
   };
   PendingUploads: undefined;
+  DailyReport: undefined;
+  ManageInfo: undefined;
 };

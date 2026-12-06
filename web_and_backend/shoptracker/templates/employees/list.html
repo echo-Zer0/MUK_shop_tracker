@@ -3,7 +3,7 @@
 {% block content %}
 <div class="actions-row" style="justify-content: space-between; margin-bottom: 1rem;">
   <h1 style="margin: 0;">DSRs ({{ employees|length }})</h1>
-  <a class="btn" href="{{ url_for('admin.dsrs_import_csv') }}">Import CSV (dsrs.csv)</a>
+  <a class="btn" href="{{ url_for('admin.dsrs_import_csv') }}">Import CSV</a>
 </div>
 
 <section class="card">
@@ -16,11 +16,15 @@
         <input id="name" name="name" type="text" required>
       </div>
       <div>
-        <label for="phone">DSR ID / Phone</label>
+        <label for="phone">DSR Number</label>
         <input id="phone" name="phone" type="text" placeholder="19109152035">
       </div>
       <div>
-        <label for="email">Email (optional if DSR ID set)</label>
+        <label for="route_name">Route Name</label>
+        <input id="route_name" name="route_name" type="text" placeholder="Meherpur Sodor">
+      </div>
+      <div>
+        <label for="email">Email (optional if DSR number set)</label>
         <input id="email" name="email" type="email" placeholder="auto-generated if blank">
       </div>
       <div>
@@ -35,14 +39,14 @@
 </section>
 
 <section class="card">
-  <p class="muted">Click any DSR to view all shops associated with that DSR and their Google Map visit locations.</p>
+  <p class="muted">Click any DSR to view all associated shops, daily reports, and Google Map visit locations.</p>
   <div class="table-wrap">
   <table>
     <thead>
       <tr>
         <th>DSR</th>
-        <th>DSR ID / Phone</th>
-        <th>Email</th>
+        <th>DSR Number</th>
+        <th>Route Name</th>
         <th>Associated Shops</th>
         <th>Status</th>
         <th>Actions</th>
@@ -52,8 +56,8 @@
       {% for emp in employees %}
       <tr>
         <td><a href="{{ url_for('admin.dsr_detail', emp_id=emp.id) }}"><strong>{{ emp.name }}</strong></a></td>
-        <td>{{ emp.phone or "-" }}</td>
-        <td>{{ emp.email }}</td>
+        <td>{{ emp.phone or emp.email }}</td>
+        <td>{{ emp.route_name or "-" }}</td>
         <td>
           <a href="{{ url_for('admin.dsr_detail', emp_id=emp.id) }}" class="badge badge-ok">
             {{ emp.shops|length }} shop{{ "" if emp.shops|length == 1 else "s" }}
@@ -68,7 +72,7 @@
         </td>
         <td>
           <div class="actions-row">
-            <a class="btn btn-sm" href="{{ url_for('admin.dsr_detail', emp_id=emp.id) }}">View Shops</a>
+            <a class="btn btn-sm" href="{{ url_for('admin.dsr_detail', emp_id=emp.id) }}">View Shops &amp; Reports</a>
             <form method="post" action="{{ url_for('admin.employee_toggle', emp_id=emp.id) }}" class="inline-form">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button type="submit" class="btn btn-sm">{{ "Deactivate" if emp.is_active else "Activate" }}</button>
@@ -78,12 +82,14 @@
             <summary class="muted" style="cursor:pointer;">Edit / Reset Password</summary>
             <form method="post" action="{{ url_for('admin.employee_edit', emp_id=emp.id) }}" style="margin-top:0.5rem;">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <label>Name</label>
+              <label>DSR Name</label>
               <input name="name" type="text" value="{{ emp.name }}" required>
+              <label>DSR Number</label>
+              <input name="phone" type="text" value="{{ emp.phone or '' }}">
+              <label>Route Name</label>
+              <input name="route_name" type="text" value="{{ emp.route_name or '' }}">
               <label>Email</label>
               <input name="email" type="email" value="{{ emp.email }}" required>
-              <label>DSR ID / Phone</label>
-              <input name="phone" type="text" value="{{ emp.phone or '' }}">
               <label>Extra Info</label>
               <input name="extra_info" type="text" value="{{ emp.extra_info or '' }}">
               <button type="submit" class="btn btn-sm" style="margin-top:0.5rem;">Save Info</button>
@@ -101,5 +107,37 @@
     </tbody>
   </table>
   </div>
+</section>
+
+<section class="card">
+  <h2>Submitted DSR Daily Reports ({{ recent_reports|length }})</h2>
+  {% if recent_reports %}
+  <div class="grid-cards">
+    {% for r in recent_reports %}
+    <div class="card" style="margin-bottom: 0;">
+      <p style="margin: 0 0 0.5rem;">
+        <strong>Date :</strong> {{ local_date(r.submitted_at) }}<br>
+        <strong>Route Name:</strong> {{ r.route_name or r.employee.route_name or "-" }}<br>
+        <strong>DSR Name :</strong> <a href="{{ url_for('admin.dsr_detail', emp_id=r.employee.id) }}">{{ r.employee.name }}</a>
+      </p>
+      <hr>
+      <p style="margin: 0;">
+        <strong>Cash In:</strong> {{ fmt_num(r.cash_in) }}<br>
+        <strong>Cash Out:</strong> {{ fmt_num(r.cash_out) }}<br>
+        <strong>Collection:</strong> {{ fmt_num(r.collection) }}<br>
+        <strong>KYC Today:</strong> {{ r.kyc_today }}<br>
+        <strong>KYC Till date:</strong> {{ r.kyc_till_date }}<br>
+        <strong>Today Agent Hit:</strong> {{ r.today_agent_hit }}<br>
+        <strong>Total Agent Qt :</strong> {{ r.total_agent_qt }}<br>
+        <strong>Total TXN Target :</strong> {{ fmt_num(r.total_txn_target) }}<br>
+        <strong>Today TXN:</strong> {{ fmt_num(r.today_txn) }}<br>
+        <strong>Achievement :</strong> {{ fmt_num(r.achievement) }}
+      </p>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">No DSR daily reports submitted yet.</p>
+  {% endif %}
 </section>
 {% endblock %}

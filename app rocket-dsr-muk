@@ -1,0 +1,41 @@
+app : rocket-dsr-muk
+website : muk-rdh
+
+header - thanks from muk distribution house
+
+manager -> propaiter
+
+you have to make some changes:
+
+1. remove the agent balance, agent ci amt, agent co amt column from database
+2. change the csv file format to :  dsr_name,dsr_number,dsr_password,dsr_route,agent_number,agent_name(keep empty if not given)
+3. also dsr can edit dsr and agent info
+4. in qr code  there should me a header in text "Thanks from MUK distribution house"
+5. in web instead of shop maneger text use agent test for better understanding
+6.make the recording 1 minutes not 30 seconds
+7. in moble app aslo show the route_name in uppper info section
+8.in mobile app login don't use email..instead of email change it to dsr_number + dsr_password
+9. in moble app there should be some field in which dsr will submit these form and admin can see the form after submitting them on dsrs tab .the form should have the required field :
+                Cash In:
+                Cash Out:
+                Collection:
+                KYC  Today:
+                KYC Till date:
+                Today Agent Hit:
+                Total Agent Qt :
+                Total TXN Target :
+                Today TXN:480000
+                Achievement :450000
+and admin will see like this :
+    Date : 05-12- 2026
+    Route Name:Meherpur sodor
+    DSR Name : tuhin alom
+
+    Cash In:330000
+    Cash Out:10000
+    Today Agent Hit:42
+    Total Agent Qt :131
+    Total: TXN Target :11800000
+    Today TXN:480000
+    Achievement :450000
+

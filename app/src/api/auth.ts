@@ -7,11 +7,11 @@ export interface LoginResponse {
 }
 
 export async function loginApi(
-  email: string,
+  dsrNumber: string,
   password: string,
 ): Promise<LoginResponse> {
   const resp = await apiClient.post<LoginResponse>('/api/auth/login', {
-    email: email.trim().toLowerCase(),
+    dsr_number: dsrNumber.trim(),
     password,
   });
   return resp.data;
@@ -22,12 +22,21 @@ export async function getMeApi(): Promise<Employee> {
   return resp.data.employee;
 }
 
+export async function updateMeApi(payload: {
+  name?: string;
+  route_name?: string;
+  dsr_number?: string;
+}): Promise<Employee> {
+  const resp = await apiClient.patch<{employee: Employee}>('/api/me', payload);
+  return resp.data.employee;
+}
+
 export async function forgotPasswordApi(
-  email: string,
+  dsrNumber: string,
 ): Promise<{reset_token: string; message: string}> {
   const resp = await apiClient.post<{reset_token: string; message: string}>(
     '/api/auth/forgot-password',
-    {email: email.trim().toLowerCase()},
+    {dsr_number: dsrNumber.trim()},
   );
   return resp.data;
 }
