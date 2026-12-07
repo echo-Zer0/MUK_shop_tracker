@@ -20,7 +20,7 @@ QR_DIR="$STORAGE_ROOT/qr"
 
 mkdir -p "$LOG_DIR" "$DB_DIR" "$RECORDINGS_DIR" "$QR_DIR"
 
-# Write output to both the terminal and server.log without leaving orphan tee processes.
+# Stream output to both the terminal and server.log, and clean up background tee on exit.
 exec > >(tee -a "$LOG_FILE") 2>&1
 cleanup() {
     local exit_code=$?
@@ -49,8 +49,9 @@ PIP="$VENV_DIR/bin/pip"
 FLASK="$VENV_DIR/bin/flask"
 GUNICORN="$VENV_DIR/bin/gunicorn"
 
-if [[ ! -x "$PYTHON" || ! -x "$PIP" || ! -x "$FLASK" ]]; then
-    echo "ERROR: Virtual environment in '$VENV_DIR' is incomplete." >&2
+# Only python and pip exist in a fresh venv before installing requirements.
+if [[ ! -x "$PYTHON" || ! -x "$PIP" ]]; then
+    echo "ERROR: Virtual environment in '$VENV_DIR' is incomplete (missing python or pip)." >&2
     echo "Remove '$VENV_DIR' and re-run this script." >&2
     exit 1
 fi
@@ -69,13 +70,16 @@ if [[ -f "$REQUIREMENTS_HASH_FILE" ]]; then
     installed_hash="$(cat "$REQUIREMENTS_HASH_FILE")"
 fi
 
-if [[ "$requirements_hash" != "$installed_hash" || ! -x "$GUNICORN" ]]; then
+if [[ "$requirements_hash" != "$installed_hash" || ! -x "$FLASK" || ! -x "$GUNICORN" ]]; then
     echo "Installing/updating Python dependencies (including Gunicorn)..."
     "$PIP" install --upgrade pip
     "$PIP" install -r "$REQUIREMENTS_FILE" gunicorn
     printf '%s\n' "$requirements_hash" > "$REQUIREMENTS_HASH_FILE"
-else
-    echo "Python dependencies are already up to date."
+fi
+
+if [[ ! -x "$FLASK" || ! -x "$GUNICORN" ]]; then
+    echo "ERROR: Required binaries ('flask' or 'gunicorn') are missing in '$VENV_DIR/bin'." >&2
+    exit 1
 fi
 
 if [[ ! -f "$ENV_FILE" ]]; then
@@ -88,7 +92,6 @@ if [[ ! -f "$ENV_FILE" ]]; then
     echo "Created .env from .env.example — review secrets before production."
 fi
 
-# Export .env variables so Flask, SQLite paths, and server settings see them.
 set -a
 # shellcheck disable=SC1090
 source "$ENV_FILE"
