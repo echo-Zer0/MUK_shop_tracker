@@ -10,15 +10,28 @@ LOG_DIR="$SCRIPT_DIR/logs"
 LOG_FILE="$LOG_DIR/server.log"
 REQUIREMENTS_FILE="$SCRIPT_DIR/requirements.txt"
 REQUIREMENTS_HASH_FILE="$VENV_DIR/.requirements.sha256"
+ENV_FILE="$SCRIPT_DIR/.env"
+ENV_EXAMPLE_FILE="$SCRIPT_DIR/.env.example"
 
-mkdir -p "$LOG_DIR"
+STORAGE_ROOT="$(realpath -m "$SCRIPT_DIR/../storage")"
+DB_DIR="$STORAGE_ROOT/db"
+RECORDINGS_DIR="$STORAGE_ROOT/recordings"
+QR_DIR="$STORAGE_ROOT/qr"
 
-# Send setup and server output to both the terminal and a persistent log file.
+mkdir -p "$LOG_DIR" "$DB_DIR" "$RECORDINGS_DIR" "$QR_DIR"
+
+# Write output to both the terminal and server.log without leaving orphan tee processes.
 exec > >(tee -a "$LOG_FILE") 2>&1
+cleanup() {
+    local exit_code=$?
+    jobs -p | xargs -r kill 2>/dev/null || true
+    exit "$exit_code"
+}
+trap cleanup EXIT
 
-echo
+echo ""
 echo "============================================================"
-echo "Shop Tracker backend startup: $(date '+%Y-%m-%d %H:%M:%S %Z')"
+echo "MUK Shop Tracker backend startup: $(date '+%Y-%m-%d %H:%M:%S %Z')"
 echo "============================================================"
 
 if ! command -v python3 >/dev/null 2>&1; then
@@ -34,53 +47,75 @@ fi
 PYTHON="$VENV_DIR/bin/python"
 PIP="$VENV_DIR/bin/pip"
 FLASK="$VENV_DIR/bin/flask"
+GUNICORN="$VENV_DIR/bin/gunicorn"
 
 if [[ ! -x "$PYTHON" || ! -x "$PIP" || ! -x "$FLASK" ]]; then
-    echo "ERROR: the virtual environment is incomplete. Remove '$VENV_DIR' and run this script again." >&2
+    echo "ERROR: Virtual environment in '$VENV_DIR' is incomplete." >&2
+    echo "Remove '$VENV_DIR' and re-run this script." >&2
+    exit 1
+fi
+
+if [[ ! -f "$REQUIREMENTS_FILE" ]]; then
+    echo "ERROR: requirements.txt not found at '$REQUIREMENTS_FILE'." >&2
     exit 1
 fi
 
 requirements_hash="$("$PYTHON" -c \
-    'import hashlib, pathlib; print(hashlib.sha256(pathlib.Path("requirements.txt").read_bytes()).hexdigest())'
+    'import hashlib, pathlib, sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' \
+    "$REQUIREMENTS_FILE"
 )"
 installed_hash=""
 if [[ -f "$REQUIREMENTS_HASH_FILE" ]]; then
     installed_hash="$(cat "$REQUIREMENTS_HASH_FILE")"
 fi
 
-if [[ "$requirements_hash" != "$installed_hash" ]]; then
-    echo "Installing/updating Python dependencies..."
-    "$PIP" install -r "$REQUIREMENTS_FILE"
+if [[ "$requirements_hash" != "$installed_hash" || ! -x "$GUNICORN" ]]; then
+    echo "Installing/updating Python dependencies (including Gunicorn)..."
+    "$PIP" install --upgrade pip
+    "$PIP" install -r "$REQUIREMENTS_FILE" gunicorn
     printf '%s\n' "$requirements_hash" > "$REQUIREMENTS_HASH_FILE"
 else
     echo "Python dependencies are already up to date."
 fi
 
-if [[ ! -f "$SCRIPT_DIR/.env" ]]; then
-    if [[ ! -f "$SCRIPT_DIR/.env.example" ]]; then
-        echo "ERROR: .env.example was not found." >&2
+if [[ ! -f "$ENV_FILE" ]]; then
+    if [[ ! -f "$ENV_EXAMPLE_FILE" ]]; then
+        echo "ERROR: .env is missing and .env.example was not found." >&2
         exit 1
     fi
-    cp "$SCRIPT_DIR/.env.example" "$SCRIPT_DIR/.env"
-    echo "Created .env from .env.example."
+    cp "$ENV_EXAMPLE_FILE" "$ENV_FILE"
+    chmod 600 "$ENV_FILE"
+    echo "Created .env from .env.example — review secrets before production."
 fi
 
-mkdir -p "$SCRIPT_DIR/../storage/db" \
-         "$SCRIPT_DIR/../storage/recordings" \
-         "$SCRIPT_DIR/../storage/qr"
+# Export .env variables so Flask, SQLite paths, and server settings see them.
+set -a
+# shellcheck disable=SC1090
+source "$ENV_FILE"
+set +a
+
+export SQLITE_DB_PATH="${SQLITE_DB_PATH:-$DB_DIR/shop_tracker.db}"
+export RECORDINGS_DIR="${RECORDINGS_DIR:-$RECORDINGS_DIR}"
+export QR_DIR="${QR_DIR:-$QR_DIR}"
 
 echo "Applying database migrations..."
 "$FLASK" --app wsgi db upgrade
 
-HOST="${HOST:-0.0.0.0}"
-PORT="${PORT:-5000}"
+BIND_HOST="${HOST:-127.0.0.1}"
+BIND_PORT="${PORT:-8000}"
+WORKERS="${WORKERS:-2}"
+THREADS="${THREADS:-2}"
+TIMEOUT="${TIMEOUT:-60}"
 
-echo "Starting Flask server on http://${HOST}:${PORT}"
+echo "Starting Gunicorn on http://${BIND_HOST}:${BIND_PORT} (workers=${WORKERS}, threads=${THREADS})"
+echo "Storage: $STORAGE_ROOT"
 echo "Logs: $LOG_FILE"
-echo "Press Ctrl+C to stop the server."
 
-exec "$FLASK" --app wsgi run \
-    --host "$HOST" \
-    --port "$PORT" \
-    --no-debugger \
-    --no-reload
+exec "$GUNICORN" \
+    --workers "$WORKERS" \
+    --threads "$THREADS" \
+    --timeout "$TIMEOUT" \
+    --bind "${BIND_HOST}:${BIND_PORT}" \
+    --access-logfile - \
+    --error-logfile - \
+    wsgi:app
