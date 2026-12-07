@@ -48,7 +48,7 @@ fi
 if ss -tln 2>/dev/null | grep -q ':5000 '; then
   echo "Port 5000 is already in use; assuming Flask backend is already running."
 else
-  ./venv/bin/flask run --host 0.0.0.0 --port 5000 &
+  ./venv/bin/flask run --host 0.0.0.0 --port 5000 --debug &
   FLASK_PID=$!
   echo "Started Flask backend (PID $FLASK_PID) at http://localhost:5000"
 fi

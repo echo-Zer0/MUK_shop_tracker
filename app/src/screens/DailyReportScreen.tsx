@@ -28,7 +28,6 @@ interface FieldConfig {
 const FIELDS: FieldConfig[] = [
   {key: 'cash_in', label: 'Cash In *', placeholder: '330000'},
   {key: 'cash_out', label: 'Cash Out *', placeholder: '10000'},
-  {key: 'collection', label: 'Collection *', placeholder: '50000'},
   {key: 'kyc_today', label: 'KYC Today *', placeholder: '5', integer: true},
   {
     key: 'kyc_till_date',
@@ -43,32 +42,29 @@ const FIELDS: FieldConfig[] = [
     integer: true,
   },
   {
-    key: 'total_agent_qt',
-    label: 'Total Agent Qt *',
+    key: 'retail_merchant_till_date',
+    label: 'Retail Merchant Till Date *',
     placeholder: '131',
     integer: true,
   },
   {
-    key: 'total_txn_target',
-    label: 'Total TXN Target *',
+    key: 'today_txn_target',
+    label: 'Today TXN Target *',
     placeholder: '11800000',
   },
-  {key: 'today_txn', label: 'Today TXN *', placeholder: '480000'},
-  {key: 'achievement', label: 'Achievement *', placeholder: '450000'},
+  {key: 'today_txn_achieved', label: 'Today TXN Achieved *', placeholder: '480000'},
 ];
 
 export function DailyReportScreen({navigation}: Props) {
   const [values, setValues] = useState<Record<keyof DsrReportInput, string>>({
     cash_in: '',
     cash_out: '',
-    collection: '',
     kyc_today: '',
     kyc_till_date: '',
     today_agent_hit: '',
-    total_agent_qt: '',
-    total_txn_target: '',
-    today_txn: '',
-    achievement: '',
+    retail_merchant_till_date: '',
+    today_txn_target: '',
+    today_txn_achieved: '',
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);

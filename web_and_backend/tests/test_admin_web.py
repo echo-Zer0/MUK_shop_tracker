@@ -224,14 +224,12 @@ def test_csv_import_preview_atomic_confirm_and_dsr_shops(client, app):
         json={
             "cash_in": 330000,
             "cash_out": 10000,
-            "collection": 50000,
             "kyc_today": 5,
             "kyc_till_date": 120,
             "today_agent_hit": 42,
-            "total_agent_qt": 131,
-            "total_txn_target": 11800000,
-            "today_txn": 480000,
-            "achievement": 450000,
+            "retail_merchant_till_date": 131,
+            "today_txn_target": 11800000,
+            "today_txn_achieved": 480000,
         },
     )
     assert rep_resp.status_code == 201
@@ -240,7 +238,7 @@ def test_csv_import_preview_atomic_confirm_and_dsr_shops(client, app):
     assert "330000" in dsrs_tab_html
     assert "11800000" in dsrs_tab_html
     assert "480000" in dsrs_tab_html
-    assert "450000" in dsrs_tab_html
+    assert "Today TXN Achieved" in dsrs_tab_html
     assert "Meherpur Sadar" in dsrs_tab_html
 
     # Atomic rollback test: if an agent_number appears before confirm, ZERO rows are inserted
@@ -303,7 +301,7 @@ def test_missed_shops_this_week_monday_to_sunday(client, app):
         create_admin_account("primary@example.com", "Password123!")
         emp = Employee(
             name="Emp",
-            email="emp@example.com",
+            phone="01700000001",
             password_hash="hash",
             is_active=1,
             created_at=utc_now_iso(),
@@ -393,7 +391,7 @@ def test_qr_png_print_regenerate_and_admin_protected_recordings(client, app):
         )
         emp = Employee(
             name="E1",
-            email="e1@example.com",
+            phone="01700000002",
             password_hash="x",
             is_active=1,
             created_at=utc_now_iso(),
@@ -484,7 +482,6 @@ def test_employees_resets_visits_filters_and_settings(client, app):
         data={
             "csrf_token": csrf,
             "name": "Field Worker",
-            "email": "worker@example.com",
             "phone": "01711111111",
             "password": "InitialPass123!",
             "extra_info": "Zone A",
@@ -495,13 +492,13 @@ def test_employees_resets_visits_filters_and_settings(client, app):
 
     # Employee logs in on mobile API, then admin resets password -> old token invalid
     mob_login = client.post(
-        "/api/auth/login", json={"email": "worker@example.com", "password": "InitialPass123!"}
+        "/api/auth/login", json={"dsr_number": "01711111111", "password": "InitialPass123!"}
     )
     assert mob_login.status_code == 200
     old_tok = mob_login.get_json()["token"]
 
     with app.app_context():
-        emp_id = Employee.query.filter_by(email="worker@example.com").first().id
+        emp_id = Employee.query.filter_by(phone="01711111111").first().id
 
     csrf = _get_csrf(client, "/employees")
     client.post(
@@ -511,7 +508,7 @@ def test_employees_resets_visits_filters_and_settings(client, app):
     assert client.get("/api/me", headers={"Authorization": f"Bearer {old_tok}"}).status_code == 401
 
     # Employee requests reset, admin approves via /password-resets
-    fg = client.post("/api/auth/forgot-password", json={"email": "worker@example.com"})
+    fg = client.post("/api/auth/forgot-password", json={"dsr_number": "01711111111"})
     reset_tok = fg.get_json()["reset_token"]
     with app.app_context():
         req_id = PasswordResetRequest.query.filter_by(employee_id=emp_id).first().id
@@ -562,7 +559,7 @@ def test_shop_delete_and_auto_cleanup_and_ui_columns(client, app):
         )
         emp = Employee(
             name="E1",
-            email="e1@example.com",
+            phone="01700000003",
             password_hash="x",
             is_active=1,
             created_at=utc_now_iso(),
@@ -644,5 +641,3 @@ def test_shop_delete_and_auto_cleanup_and_ui_columns(client, app):
         assert db.session.get(Shop, shop_id) is None
         assert Visit.query.filter_by(shop_id=shop_id).count() == 0
     assert not (app.config["RECORDINGS_DIR"] / "del_audio.m4a").exists()
-
-

@@ -26,9 +26,6 @@
       <label for="route_name">Route Name</label>
       <input id="route_name" name="route_name" type="text" value="{{ dsr.route_name or '' }}" placeholder="Meherpur Sodor">
 
-      <label for="email">Email *</label>
-      <input id="email" name="email" type="email" value="{{ dsr.email }}" required>
-
       <label for="extra_info">Extra Info</label>
       <input id="extra_info" name="extra_info" type="text" value="{{ dsr.extra_info or '' }}">
 
@@ -63,14 +60,12 @@
       <p style="margin: 0;">
         <strong>Cash In:</strong> {{ fmt_num(r.cash_in) }}<br>
         <strong>Cash Out:</strong> {{ fmt_num(r.cash_out) }}<br>
-        <strong>Collection:</strong> {{ fmt_num(r.collection) }}<br>
         <strong>KYC Today:</strong> {{ r.kyc_today }}<br>
         <strong>KYC Till date:</strong> {{ r.kyc_till_date }}<br>
         <strong>Today Agent Hit:</strong> {{ r.today_agent_hit }}<br>
-        <strong>Total Agent Qt :</strong> {{ r.total_agent_qt }}<br>
-        <strong>Total TXN Target :</strong> {{ fmt_num(r.total_txn_target) }}<br>
-        <strong>Today TXN:</strong> {{ fmt_num(r.today_txn) }}<br>
-        <strong>Achievement :</strong> {{ fmt_num(r.achievement) }}
+        <strong>Retail Merchant Till Date:</strong> {{ r.retail_merchant_till_date }}<br>
+        <strong>Today TXN Target:</strong> {{ fmt_num(r.today_txn_target) }}<br>
+        <strong>Today TXN Achieved:</strong> {{ fmt_num(r.today_txn_achieved) }}
       </p>
     </div>
     {% endfor %}

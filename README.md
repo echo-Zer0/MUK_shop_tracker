@@ -1,115 +1,189 @@
 # Shop Visit Tracker
 
-A field-employee shop visit tracking system with a Flask + SQLite admin web portal (`web_and_backend/`) and a React Native CLI TypeScript mobile app (`app/`).
+> A production-minded field-sales platform for managing DSRs, shops, QR visits, voice notes, GPS validation, and offline synchronization.
 
-## Overview
+Shop Visit Tracker combines a lightweight Flask admin portal with a React Native mobile app. Admins manage DSR accounts and shops, print QR codes, review visits, approve password resets, and monitor weekly coverage. DSRs sign in with their **DSR number**, scan shop QR codes, record visits, and upload them reliably—even when connectivity is unavailable.
 
-- **Admin Web Portal (`web_and_backend/`)**: Server-rendered Jinja2 UI with local CSS (no CDN). Manages primary-admin approval of new admins, shops, QR PNGs & A4 printable QR sheets, atomic two-step JSON bulk import, employees, employee password-reset approvals, dashboard metrics (including **Shops not visited this week**), and visit review with inline audio playback and GPS flags.
-- **Mobile App (`app/`)**: React Native CLI (TypeScript) Android-first app. Employees log in, scan `SHOPTRACK:<qr_token>` QR codes, record a 3–30 second AAC `.m4a` voice note with best-effort GPS (10 s timeout), and submit through a persistent offline-first upload queue.
+## ✨ Highlights
 
-## Quick Start
+### Admin portal
 
-### 1. Backend (`web_and_backend/`)
+- Primary-admin approval workflow for additional admin accounts
+- DSR management using **DSR number + password** — no DSR email required
+- Shop and agent management with QR generation and printable QR sheets
+- CSV import for DSRs and agents with preview, validation, duplicate detection, and atomic confirmation
+- Dashboard metrics, missed-shop tracking, visit filters, GPS flags, and audio playback
+- Admin-approved DSR password reset flow
+- Configurable recording retention cleanup
+- Secure sessions, CSRF protection, rate limiting, signed mobile tokens, and password hashing
+
+### Mobile app
+
+- React Native CLI app for Android, with iOS project support
+- DSR-number authentication
+- QR scanning with `SHOPTRACK:<token>` validation
+- 3–30 second `.m4a` visit recordings
+- Best-effort GPS capture and geofence checks
+- Offline-first upload queue with automatic retry
+- Pending upload monitoring and daily DSR reports
+- Secure token storage using Android Keystore / iOS Keychain
+
+## 🧱 Architecture
+
+```text
+shop-tracker/
+├── web_and_backend/        Flask app, API, models, migrations, templates
+│   ├── shoptracker/
+│   ├── migrations/
+│   └── tests/
+├── app/                     React Native TypeScript mobile app
+│   ├── src/api/
+│   ├── src/screens/
+│   └── android/ and ios/
+├── storage/                 Local SQLite database and recordings (ignored)
+├── dsrs.csv                 Example DSR/agent import file
+├── start.sh                 Local development launcher
+└── RUNNING.md               Detailed phone and USB setup guide
+```
+
+## 🚀 Quick start
+
+### Requirements
+
+- Python 3.11+
+- Node.js 18 or 20 LTS
+- JDK 17
+- Android Studio, Android SDK, and `adb` for Android development
+- macOS + Xcode + CocoaPods for iOS builds
+
+### Backend
 
 ```bash
 cd web_and_backend
 python -m venv venv
-# Windows: venv\Scripts\activate
-# macOS/Linux:
+
+# macOS/Linux
 source venv/bin/activate
 
+# Windows
+# venv\Scripts\activate
+
 pip install -r requirements.txt
-cp .env.example .env      # Windows: copy .env.example .env
+cp .env.example .env       # Windows: copy .env.example .env
 flask db upgrade
-flask seed-demo           # optional: creates 3 demo employees, 10 shops, 3 sample visits
 flask run --host 0.0.0.0 --port 5000
 ```
 
-Open `http://localhost:5000/register` to create the first (primary) admin account, or run `flask create-admin`.
+Open **http://localhost:5000/register** to create the first primary admin, or create one from the terminal:
 
-### 2. Mobile App (`app/`)
+```bash
+flask create-admin
+```
 
-See [RUNNING.md](RUNNING.md) for full USB `adb reverse` and device setup steps.
+Optional demo data:
+
+```bash
+flask seed-demo
+```
+
+### Mobile app
 
 ```bash
 cd app
 npm install
-adb reverse tcp:5000 tcp:5000
-adb reverse tcp:8081 tcp:8081
+
+# In a separate terminal
 npx react-native start
-# In another terminal:
+
+# In another terminal, with an Android device/emulator available
 npx react-native run-android
 ```
 
-#### iOS Notes (secondary)
+For a physical Android phone connected by USB:
 
-Building for iOS requires macOS with Xcode and CocoaPods (`cd app/ios && pod install`, then `npx react-native run-ios`). Ensure `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, and `NSLocationWhenInUseUsageDescription` are present in `app/ios/ShopTracker/Info.plist` before archiving on macOS.
-
-## Environment Variables (`web_and_backend/.env`)
-
-Copy `web_and_backend/.env.example` to `web_and_backend/.env` and set a strong `SECRET_KEY`:
-
-| Variable | Default | Description |
-|---|---|---|
-| `SECRET_KEY` | `change-me-to-a-long-random-secret` | Flask session & JWT HMAC signing secret (use >= 32 random bytes in production) |
-| `TIMEZONE` | `Asia/Dhaka` | Display timezone & Monday–Sunday week / `day_of_week` boundary timezone |
-| `MAX_AUDIO_MB` | `2` | Maximum accepted `.m4a` recording size in megabytes |
-| `GPS_RADIUS_DEFAULT_M` | `150` | Default geofence radius in meters when shop `radius_m` is unset |
-| `TOKEN_EXPIRY_DAYS` | `30` | Mobile JWT lifetime in days |
-| `RESET_WINDOW_HOURS` | `24` | Validity window for employee password-reset requests |
-| `DUPLICATE_WINDOW_MINUTES` | `5` | Window in minutes that triggers the `duplicate_window` flag |
-| `RETENTION_DAYS` | `30` | Default retention days for `flask cleanup-recordings` |
-| `SESSION_COOKIE_SECURE` | `0` | Set to `1` in production behind HTTPS |
-
-## Retention Cleanup Cron
-
-Run daily at 03:00 to delete audio files older than 30 days while keeping visit rows:
-
-```cron
-0 3 * * * cd /path/to/shop-tracker/web_and_backend && /path/to/shop-tracker/web_and_backend/venv/bin/flask cleanup-recordings --days 30
+```bash
+adb reverse tcp:5000 tcp:5000
+adb reverse tcp:8081 tcp:8081
 ```
 
-## Pinned Mobile Versions
+For complete Windows, Android, Wi-Fi, emulator, and troubleshooting instructions, see **[RUNNING.md](RUNNING.md)**.
 
-- `react`: `18.3.1`
-- `react-native`: `0.76.9`
-- `react-native-vision-camera`: `4.6.4`
-- `react-native-audio-recorder-player`: `3.6.11`
-- `react-native-geolocation-service`: `5.3.1`
-- `@react-native-community/netinfo`: `11.4.1`
-- `react-native-keychain`: `9.2.2`
-- `react-native-fs`: `2.20.0`
-- `@react-native-async-storage/async-storage`: `2.1.0`
-- `@react-navigation/native`: `7.0.14`
-- `@react-navigation/native-stack`: `7.2.0`
-- `react-native-screens`: `4.4.0`
-- `react-native-safe-area-context`: `5.1.0`
-- `axios`: `1.7.9`
-- `uuid`: `11.0.3` + `react-native-get-random-values`: `1.11.0`
+The combined launcher can prepare the backend and Metro:
 
-## Decisions
+```bash
+./start.sh
+./start.sh --no-android
+```
 
-1. **Session cookie `Secure` flag configurable via `SESSION_COOKIE_SECURE`**: Defaults to `0` so local admin access over `http://localhost:5000` (and local Wi-Fi during development) works out of the box, while keeping `HttpOnly=True` and `SameSite=Lax`. Set `SESSION_COOKIE_SECURE=1` behind HTTPS in production.
-2. **React Native `0.76.9` with `newArchEnabled=false` and pre-Nitro library pins**: Pinned `react-native-vision-camera@4.6.4` and `react-native-audio-recorder-player@3.6.11` with `newArchEnabled=false` in `app/android/gradle.properties` instead of v5/v4 Nitro releases so all Android native modules (`react-native-fs`, `react-native-geolocation-service`, `react-native-keychain`, audio, camera) link cleanly without Nitro C++/CMake build conflicts.
-3. **Anti-enumeration `reset-status` for dummy tokens**: `POST /api/auth/forgot-password` returns a dummy random-looking `reset_token` when an email does not exist, and `POST /api/auth/reset-status` returns `{"status": "pending"}` for unrecognized tokens so an attacker cannot distinguish valid from non-existent emails by chaining the two endpoints.
-4. **Offline fallback after QR scan**: `ScannerScreen` calls `POST /api/qr/verify` when online to display the shop name; if the network is unreachable during scanning, it offers a "Record Offline Anyway" option so field workers in dead zones can still record and queue the visit (the server still validates `qr_token` on upload).
-5. **Included `tzdata` in `requirements.txt`**: Ensures Python `zoneinfo.ZoneInfo("Asia/Dhaka")` resolves reliably on Windows PCs without OS timezone data.
-6. **Admin edits & password resets inline in `/employees`**: Implemented per-employee edit and manual password reset forms using native HTML `<details>` panels inside `/employees` so the admin portal requires zero frontend build tools or external JS.
+## ⚙️ Configuration
 
-## Known Limitations
+Copy `web_and_backend/.env.example` to `web_and_backend/.env` and set a strong production secret.
 
-- Audio validation checks `.m4a` extension, MIME type (`audio/mp4`, `audio/m4a`, `audio/x-m4a`), non-empty content, and size (`<= MAX_AUDIO_MB`), rather than running `ffprobe` on the server; duration (`3..31` seconds) is validated against client-reported `duration_seconds`.
-- The React Native app was verified with TypeScript (`npx tsc --noEmit`) and ESLint (`npm run lint`) on Linux; an end-to-end Android APK build and live USB phone run were not executed in this headless environment without a connected phone.
-- iOS native permission strings in `app/ios/ShopTracker/Info.plist` and CocoaPods installation must be finalized on macOS with Xcode.
+| Variable | Purpose |
+|---|---|
+| `SECRET_KEY` | Flask sessions and signed mobile tokens |
+| `TIMEZONE` | Display and weekly reporting timezone; default `Asia/Dhaka` |
+| `MAX_AUDIO_MB` | Maximum accepted recording size |
+| `GPS_RADIUS_DEFAULT_M` | Default shop geofence radius |
+| `TOKEN_EXPIRY_DAYS` | Mobile token lifetime |
+| `RESET_WINDOW_HOURS` | Password-reset request validity |
+| `DUPLICATE_WINDOW_MINUTES` | Duplicate visit detection window |
+| `RETENTION_DAYS` | Default audio retention period |
+| `SESSION_COOKIE_SECURE` | Set to `1` when serving behind HTTPS |
 
-## Manual End-to-End Test Checklist
+## 🔐 Mobile API essentials
 
-- [ ] Start backend (`flask db upgrade`, `flask seed-demo`, `flask run --host 0.0.0.0 --port 5000`).
-- [ ] Register first admin at `/register` -> verify automatic primary admin login and dashboard access.
-- [ ] Register second admin at `/register` -> verify pending message and login blocked until primary approves at `/admins`.
-- [ ] Open `/shops/qr-print` and verify A4 QR grid renders shop names under each `SHOPTRACK:` QR.
-- [ ] Connect Android phone over USB (`adb reverse tcp:5000 tcp:5000` and `adb reverse tcp:8081 tcp:8081`), run `npx react-native run-android`.
-- [ ] Log in as `rahim@demo.local` (`Demo@1234`), scan a seeded shop QR, record 5–30 s, submit, and confirm date, day of week, time (`Asia/Dhaka`), shop/manager info, GPS flags, and playable `<audio>` in `/visits`.
-- [ ] Stop Flask (or toggle airplane mode), submit another visit -> verify `"Saved, will upload when online"` and entry in **Pending Uploads**; restart Flask / reconnect -> verify automatic single upload (no duplicate).
-- [ ] Confirm visited shop drops off **"Shops not visited this week"** on `/`.
-- [ ] Test **Forgot Password**: request reset in app, approve in `/password-resets`, set new password in app, verify old token is rejected and new password logs in.
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `POST` | `/api/auth/login` | DSR number and password login |
+| `GET` | `/api/me` | Current DSR profile |
+| `POST` | `/api/auth/forgot-password` | Start DSR-number reset request |
+| `POST` | `/api/auth/reset-status` | Check reset approval status |
+| `POST` | `/api/auth/reset-password` | Set a new password |
+| `POST` | `/api/qr/verify` | Validate a shop QR token |
+| `POST` | `/api/visits` | Submit a visit and recording |
+| `GET` | `/api/visits/mine` | Recent visits for the signed-in DSR |
+| `POST` | `/api/dsr/reports` | Submit a daily DSR report |
+
+## 🧪 Testing
+
+Backend tests:
+
+```bash
+cd web_and_backend
+pytest -q
+```
+
+Mobile checks:
+
+```bash
+cd app
+npx tsc --noEmit
+npm run lint
+npm test -- --runInBand
+```
+
+## 🧹 Maintenance
+
+Delete recordings older than the configured retention period while keeping visit metadata:
+
+```bash
+cd web_and_backend
+flask cleanup-recordings --days 30
+```
+
+Run this command daily through cron or the Windows Task Scheduler in production.
+
+## 📦 Repository hygiene
+
+The repository intentionally excludes local secrets, SQLite data, recordings, virtual environments, Node dependencies, Gradle outputs, Python bytecode, and test caches. Install dependencies locally using the commands above instead of committing generated directories.
+
+## 📚 Further documentation
+
+- **[RUNNING.md](RUNNING.md)** — detailed local, USB, Wi-Fi, emulator, and troubleshooting guide
+- **[architecture.md](architecture.md)** — data model and system design
+- **[feature.md](feature.md)** — functional requirements and behavior
+
+## License
+
+No license has been selected yet. Add a `LICENSE` file before distributing the project publicly.

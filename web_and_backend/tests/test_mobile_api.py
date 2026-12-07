@@ -16,14 +16,13 @@ from shoptracker.services.tokens import hash_reset_token
 
 
 def _create_employee(
-    email: str = "emp@example.com",
+    dsr_number: str = "01700000000",
     password: str = "Pass1234!",
     is_active: int = 1,
 ) -> Employee:
     emp = Employee(
         name="Test Employee",
-        email=email,
-        phone="01700000000",
+        phone=dsr_number,
         password_hash=generate_password_hash(password),
         extra_info="",
         is_active=is_active,
@@ -60,8 +59,8 @@ def _create_shop(
     return shop
 
 
-def _login_employee(client, email: str = "emp@example.com", password: str = "Pass1234!") -> str:
-    resp = client.post("/api/auth/login", json={"email": email, "password": password})
+def _login_employee(client, dsr_number: str = "01700000000", password: str = "Pass1234!") -> str:
+    resp = client.post("/api/auth/login", json={"dsr_number": dsr_number, "password": password})
     assert resp.status_code == 200
     return resp.get_json()["token"]
 
@@ -111,7 +110,7 @@ def test_inactive_employee_and_token_version_invalidation(client, app):
     assert client.get("/api/me", headers={"Authorization": f"Bearer {token2}"}).status_code == 401
     assert (
         client.post(
-            "/api/auth/login", json={"email": "emp@example.com", "password": "Pass1234!"}
+            "/api/auth/login", json={"dsr_number": "01700000000", "password": "Pass1234!"}
         ).status_code
         == 401
     )
@@ -122,9 +121,9 @@ def test_forgot_password_generic_and_reset_flow(client, app):
         emp = _create_employee()
         emp_id = emp.id
 
-    # Unknown email returns indistinguishable 200
-    r_unknown = client.post("/api/auth/forgot-password", json={"email": "nobody@example.com"})
-    r_known = client.post("/api/auth/forgot-password", json={"email": "emp@example.com"})
+    # Unknown DSR number returns indistinguishable 200
+    r_unknown = client.post("/api/auth/forgot-password", json={"dsr_number": "01999999999"})
+    r_known = client.post("/api/auth/forgot-password", json={"dsr_number": "01700000000"})
     assert r_unknown.status_code == 200
     assert r_known.status_code == 200
     assert set(r_unknown.get_json().keys()) == set(r_known.get_json().keys())
@@ -168,10 +167,10 @@ def test_forgot_password_generic_and_reset_flow(client, app):
     assert client.get("/api/me", headers={"Authorization": f"Bearer {old_bearer}"}).status_code == 401
     # Old password fails, new password works
     assert (
-        client.post("/api/auth/login", json={"email": "emp@example.com", "password": "Pass1234!"}).status_code
+        client.post("/api/auth/login", json={"dsr_number": "01700000000", "password": "Pass1234!"}).status_code
         == 401
     )
-    _login_employee(client, "emp@example.com", "NewPassword123!")
+    _login_employee(client, "01700000000", "NewPassword123!")
 
     # Reused token fails
     assert client.post("/api/auth/reset-status", json={"reset_token": raw_token}).get_json()["status"] == "used"
@@ -182,7 +181,7 @@ def test_forgot_password_generic_and_reset_flow(client, app):
     assert reuse.status_code == 400
 
     # Expired request reports expired and rejects reset
-    r2 = client.post("/api/auth/forgot-password", json={"email": "emp@example.com"})
+    r2 = client.post("/api/auth/forgot-password", json={"dsr_number": "01700000000"})
     tok2 = r2.get_json()["reset_token"]
     with app.app_context():
         req2 = PasswordResetRequest.query.filter_by(token_hash=hash_reset_token(tok2)).first()

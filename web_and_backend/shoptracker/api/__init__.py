@@ -6,12 +6,10 @@ import math
 from datetime import timedelta
 
 from flask import Blueprint, current_app, g, jsonify, request
-from sqlalchemy import or_
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from shoptracker.extensions import db, limiter
 from shoptracker.models import DsrReport, Employee, PasswordResetRequest, Shop, Visit
-from shoptracker.services.admins import normalize_email
 from shoptracker.services.timeutil import (
     local_date_str,
     local_time_str,
@@ -40,7 +38,6 @@ def _serialize_dsr(emp: Employee) -> dict:
     return {
         "id": emp.id,
         "name": emp.name,
-        "email": emp.email,
         "phone": emp.phone or "",
         "route_name": emp.route_name or "",
     }
@@ -54,14 +51,12 @@ def _serialize_dsr_report(report: DsrReport, tz_name: str) -> dict:
         "route_name": report.route_name or "",
         "cash_in": report.cash_in,
         "cash_out": report.cash_out,
-        "collection": report.collection,
         "kyc_today": report.kyc_today,
         "kyc_till_date": report.kyc_till_date,
         "today_agent_hit": report.today_agent_hit,
-        "total_agent_qt": report.total_agent_qt,
-        "total_txn_target": report.total_txn_target,
-        "today_txn": report.today_txn,
-        "achievement": report.achievement,
+        "retail_merchant_till_date": report.retail_merchant_till_date,
+        "today_txn_target": report.today_txn_target,
+        "today_txn_achieved": report.today_txn_achieved,
         "submitted_at": report.submitted_at,
         "local_date": local_date_str(report.submitted_at, tz_name),
         "local_time": local_time_str(report.submitted_at, tz_name),
@@ -77,18 +72,14 @@ def health():
 @api_bp.post("/auth/login")
 @limiter.limit("10 per minute")
 def auth_login():
-    """Authenticate an active DSR using dsr_number/phone or email and issue a signed JWT."""
+    """Authenticate an active DSR using their DSR number and issue a signed JWT."""
     data = request.get_json(silent=True) or {}
-    identifier = normalize_email(
-        str(data.get("dsr_number") or data.get("email") or data.get("dsr") or "")
-    )
+    identifier = str(data.get("dsr_number") or data.get("dsr") or "").strip()
     password = str(data.get("password") or "")
     if not identifier or not password:
         return api_error("invalid_input", "DSR number and password are required.", 400)
 
-    employee = Employee.query.filter(
-        or_(Employee.phone == identifier, Employee.email == identifier)
-    ).first()
+    employee = Employee.query.filter_by(phone=identifier).first()
     if (
         employee is None
         or not employee.is_active
@@ -144,16 +135,12 @@ def update_me():
 def forgot_password():
     """Create a pending reset request for active DSR accounts with anti-enumeration response."""
     data = request.get_json(silent=True) or {}
-    identifier = normalize_email(
-        str(data.get("dsr_number") or data.get("email") or data.get("dsr") or "")
-    )
+    identifier = str(data.get("dsr_number") or data.get("dsr") or "").strip()
     if not identifier:
         return api_error("invalid_input", "DSR number is required.", 400)
 
     raw_token = generate_reset_token()
-    employee = Employee.query.filter(
-        or_(Employee.phone == identifier, Employee.email == identifier)
-    ).first()
+    employee = Employee.query.filter_by(phone=identifier).first()
     if employee is not None and employee.is_active:
         now = utc_now()
         window_hours = int(current_app.config["RESET_WINDOW_HOURS"])
@@ -330,16 +317,14 @@ def create_dsr_report():
     float_fields = [
         "cash_in",
         "cash_out",
-        "collection",
-        "total_txn_target",
-        "today_txn",
-        "achievement",
+        "today_txn_target",
+        "today_txn_achieved",
     ]
     int_fields = [
         "kyc_today",
         "kyc_till_date",
         "today_agent_hit",
-        "total_agent_qt",
+        "retail_merchant_till_date",
     ]
 
     parsed: dict = {}

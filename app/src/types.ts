@@ -1,7 +1,6 @@
 export interface Employee {
   id: number;
   name: string;
-  email: string;
   phone?: string;
   route_name?: string;
 }
@@ -20,14 +19,12 @@ export interface DsrShop {
 export interface DsrReportInput {
   cash_in: number;
   cash_out: number;
-  collection: number;
   kyc_today: number;
   kyc_till_date: number;
   today_agent_hit: number;
-  total_agent_qt: number;
-  total_txn_target: number;
-  today_txn: number;
-  achievement: number;
+  retail_merchant_till_date: number;
+  today_txn_target: number;
+  today_txn_achieved: number;
 }
 
 export interface VerifiedShop {

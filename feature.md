@@ -16,7 +16,7 @@ There is **no separate shop-manager login**. Manager details are stored on the s
 - All approved admins have equal rights, except that **only the primary admin** can approve or reject new admin requests.
 
 ### Field Employee (mobile app)
-- Account created by admin. Logs in with **email + password** (email only; phone is just informational).
+- Account created by admin. Logs in with **DSR number + password**.
 - Can request a password reset; it works only after admin approval.
 - Scans QR, records up to 30 s, submits. Works offline with an automatic retry queue.
 
@@ -38,7 +38,7 @@ There is **no separate shop-manager login**. Manager details are stored on the s
 - Non-primary admins who open `/admins` get 403.
 
 ### 3.2 Employees
-- Create employee: `name`, `email` (unique), `phone`, initial `password`, `extra_info`.
+- Create employee: `name`, `phone` (DSR number), initial `password`, `extra_info`.
 - List employees, edit details, reset password manually, **deactivate / reactivate**. Never hard delete.
 - Deactivated employees are rejected at login and on every API call, even with an old token.
 
@@ -81,12 +81,12 @@ Schema (array of objects):
 ## 4. Field employee app features
 
 ### 4.1 Login and forgot password
-- Login with email + password. Token stored securely on the device (Keychain/Keystore).
+- Login with DSR number + password. Token stored securely on the device (Keychain/Keystore).
 - Forgot Password flow:
-  1. Enter email, request reset. The app receives a one-time `reset_token` and stores it locally.
+  1. Enter DSR number, request reset. The app receives a one-time `reset_token` and stores it locally.
   2. Status screen checks pending / approved / rejected / expired.
   3. When approved, the employee enters a new password. The old session is invalidated and they must log in again.
-- The server never reveals whether an email exists.
+- The server never reveals whether a DSR number exists.
 
 ### 4.2 Scan, record, submit
 1. Home screen: big **Scan Shop** button and the last 5 submissions with sync status.

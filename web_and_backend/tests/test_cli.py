@@ -36,7 +36,7 @@ def test_cli_create_admin_seed_demo_and_cleanup(app):
     res_seed = runner.invoke(args=["seed-demo"])
     assert res_seed.exit_code == 0
     assert "Demo@1234" in res_seed.output
-    assert "rahim@demo.local" in res_seed.output
+    assert "01711000001" in res_seed.output
     assert "SHOPTRACK:" in res_seed.output
 
     with app.app_context():

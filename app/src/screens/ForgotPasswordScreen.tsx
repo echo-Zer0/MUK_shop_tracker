@@ -31,7 +31,7 @@ import {ResetStatusValue, RootStackParamList} from '../types';
 type Props = NativeStackScreenProps<RootStackParamList, 'ForgotPassword'>;
 
 export function ForgotPasswordScreen({navigation}: Props) {
-  const [email, setEmail] = useState('');
+  const [dsrNumber, setDsrNumber] = useState('');
   const [resetToken, setResetToken] = useState<string | null>(null);
   const [status, setStatus] = useState<ResetStatusValue | null>(null);
   const [newPassword, setNewPassword] = useState('');
@@ -63,7 +63,7 @@ export function ForgotPasswordScreen({navigation}: Props) {
   useEffect(() => {
     getResetState().then(saved => {
       if (saved) {
-        setEmail(saved.email);
+        setDsrNumber(saved.dsrNumber);
         setResetToken(saved.resetToken);
         checkStatus(saved.resetToken);
       }
@@ -75,16 +75,16 @@ export function ForgotPasswordScreen({navigation}: Props) {
   const handleRequestReset = async () => {
     setError(null);
     setInfo(null);
-    if (!email.trim()) {
+    if (!dsrNumber.trim()) {
       setError('Please enter your DSR number.');
       return;
     }
 
     setLoading(true);
     try {
-      const res = await forgotPasswordApi(email);
+      const res = await forgotPasswordApi(dsrNumber);
       await saveResetState({
-        email: email.trim().toLowerCase(),
+        dsrNumber: dsrNumber.trim(),
         resetToken: res.reset_token,
       });
       setResetToken(res.reset_token);
@@ -159,8 +159,8 @@ export function ForgotPasswordScreen({navigation}: Props) {
               <Text style={styles.label}>DSR Number</Text>
               <TextInput
                 style={styles.input}
-                value={email}
-                onChangeText={setEmail}
+                value={dsrNumber}
+                onChangeText={setDsrNumber}
                 placeholder="019109152035"
                 placeholderTextColor={bioColors.placeholder}
                 autoCapitalize="none"
@@ -182,7 +182,7 @@ export function ForgotPasswordScreen({navigation}: Props) {
             </>
           ) : (
             <>
-              <Text style={styles.muted}>Account: {email}</Text>
+              <Text style={styles.muted}>DSR Number: {dsrNumber}</Text>
               <View style={styles.statusBox}>
                 <Text style={styles.statusLabel}>Current Status</Text>
                 <View style={styles.statusPill}>

@@ -95,11 +95,14 @@ Rules:
 - The primary admin cannot be rejected, deactivated, or demoted through the UI.
 
 ### `employees`
-`id` PK, `name` NOT NULL, `email` UNIQUE NOT NULL, `phone`, `password_hash` NOT NULL, `extra_info`, `is_active` DEFAULT 1, `token_version` INTEGER DEFAULT 0, `created_at` NOT NULL
+`id` PK, `name` NOT NULL, `phone`, `password_hash` NOT NULL, `extra_info`, `is_active` DEFAULT 1, `token_version` INTEGER DEFAULT 0, `created_at` NOT NULL
 
 ### `password_reset_requests`
 `id` PK, `employee_id` FK NOT NULL, `token_hash` NOT NULL (SHA-256 of the one-time reset token), `status` NOT NULL DEFAULT `'pending'` (`pending|approved|rejected|used`), `requested_at` NOT NULL, `reviewed_at`, `expires_at` NOT NULL (requested_at + 24h)
 Status shown to the app is `expired` when `expires_at` has passed and the status is not `used`.
+
+### `dsr_reports`
+`employee_id`, `cash_in`, `cash_out`, `kyc_today`, `kyc_till_date`, `today_agent_hit`, `retail_merchant_till_date`, `today_txn_target`, `today_txn_achieved`, and `submitted_at`.
 
 ### `shops`
 `id` PK, `shop_name` NOT NULL, `location` NOT NULL, `manager_name`, `manager_phone`, `manager_details`, `lat` REAL NULL, `lng` REAL NULL, `radius_m` INTEGER NULL, `qr_token` UNIQUE NOT NULL, `is_active` DEFAULT 1, `created_at` NOT NULL
@@ -135,9 +138,9 @@ Errors always use `{"error": {"code": "...", "message": "..."}}`. All routes exc
 | Method + path | Request | Response |
 |---|---|---|
 | `GET /api/health` | none | `{"ok": true}` |
-| `POST /api/auth/login` | `{email, password}` | `{token, employee:{id,name,email}}` |
+| `POST /api/auth/login` | `{dsr_number, password}` | `{token, employee:{id,name,phone}}` |
 | `GET /api/me` | none | employee info (also validates token) |
-| `POST /api/auth/forgot-password` | `{email}` | Generic 200 always. If the account exists: creates a pending request and returns `{reset_token}`; otherwise returns a random-looking dummy token so responses are indistinguishable |
+| `POST /api/auth/forgot-password` | `{dsr_number}` | Generic 200 always. If the account exists: creates a pending request and returns `{reset_token}`; otherwise returns a random-looking dummy token so responses are indistinguishable |
 | `POST /api/auth/reset-status` | `{reset_token}` | `{status: pending|approved|rejected|used|expired}` |
 | `POST /api/auth/reset-password` | `{reset_token, new_password}` | Only if approved and unexpired. Marks `used`, increments `token_version`, returns 200; the app returns to Login |
 | `POST /api/qr/verify` | `{qr_token}` (app strips the `SHOPTRACK:` prefix) | `{shop_id, shop_name, location, manager_name}`; 404 if unknown or inactive |

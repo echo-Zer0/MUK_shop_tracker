@@ -81,8 +81,8 @@ summary:focus-visible {
   height: 1.85rem;
   flex-shrink: 0;
   display: inline-block;
+  object-fit: cover;
   border-radius: 60% 40% 30% 70% / 60% 30% 70% 40%;
-  background: linear-gradient(135deg, var(--chlorophyll), var(--cyan));
   box-shadow: 0 0 12px rgb(0 255 255 / 0.35);
 }
 

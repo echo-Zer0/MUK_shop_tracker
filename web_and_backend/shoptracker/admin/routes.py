@@ -542,25 +542,18 @@ def employees_list():
         name = (request.form.get("name") or "").strip()
         phone = (request.form.get("phone") or "").strip()[:64] or None
         route_name = (request.form.get("route_name") or "").strip()[:255] or None
-        raw_email = normalize_email(request.form.get("email") or "")
         password = request.form.get("password") or ""
         extra_info = (request.form.get("extra_info") or "").strip() or None
 
-        if not raw_email and phone:
-            raw_email = f"{phone.lower()}@dsr.local"
         if not name and phone:
             name = f"DSR {phone}"
 
-        if not name or "@" not in raw_email:
-            flash("Valid name (or DSR number) and email are required.", "error")
+        if not name or not phone:
+            flash("DSR name and DSR number are required.", "error")
             employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
             return render_template("employees/list.html", employees=employees, recent_reports=recent_reports), 400
         if len(password) < 8:
             flash("Initial password must be at least 8 characters.", "error")
-            employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
-            return render_template("employees/list.html", employees=employees, recent_reports=recent_reports), 400
-        if Employee.query.filter_by(email=raw_email).first() is not None:
-            flash("A DSR with that email already exists.", "error")
             employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
             return render_template("employees/list.html", employees=employees, recent_reports=recent_reports), 400
         if phone and Employee.query.filter_by(phone=phone).first() is not None:
@@ -570,7 +563,6 @@ def employees_list():
 
         emp = Employee(
             name=name[:255],
-            email=raw_email[:255],
             phone=phone,
             route_name=route_name,
             password_hash=generate_password_hash(password),
@@ -633,22 +625,20 @@ def employee_edit(emp_id: int):
         abort(404)
 
     name = (request.form.get("name") or "").strip()
-    email = normalize_email(request.form.get("email") or "")
     phone = (request.form.get("phone") or "").strip()[:64] or None
     route_name = (request.form.get("route_name") or "").strip()[:255] or None
     extra_info = (request.form.get("extra_info") or "").strip() or None
 
-    if not name or "@" not in email:
-        flash("Valid name and email are required.", "error")
+    if not name or not phone:
+        flash("DSR name and DSR number are required.", "error")
         return redirect(request.referrer or url_for("admin.employees_list"))
 
-    duplicate = Employee.query.filter(Employee.email == email, Employee.id != emp.id).first()
+    duplicate = Employee.query.filter(Employee.phone == phone, Employee.id != emp.id).first()
     if duplicate is not None:
-        flash("Another DSR already uses that email.", "error")
+        flash("Another DSR already uses that DSR number.", "error")
         return redirect(request.referrer or url_for("admin.employees_list"))
 
     emp.name = name[:255]
-    emp.email = email[:255]
     emp.phone = phone
     emp.route_name = route_name
     emp.extra_info = extra_info

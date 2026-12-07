@@ -52,7 +52,7 @@
       {% for emp in employees %}
       <tr>
         <td><a href="{{ url_for('admin.dsr_detail', emp_id=emp.id) }}"><strong>{{ emp.name }}</strong></a></td>
-        <td>{{ emp.phone or emp.email }}</td>
+        <td>{{ emp.phone or "-" }}</td>
         <td>{{ emp.route_name or "-" }}</td>
         <td>
           <a href="{{ url_for('admin.dsr_detail', emp_id=emp.id) }}" class="badge badge-ok">
@@ -84,8 +84,6 @@
               <input name="phone" type="text" value="{{ emp.phone or '' }}">
               <label>Route Name</label>
               <input name="route_name" type="text" value="{{ emp.route_name or '' }}">
-              <label>Email</label>
-              <input name="email" type="email" value="{{ emp.email }}" required>
               <label>Extra Info</label>
               <input name="extra_info" type="text" value="{{ emp.extra_info or '' }}">
               <button type="submit" class="btn btn-sm" style="margin-top:0.5rem;">Save Info</button>
@@ -120,14 +118,12 @@
       <p style="margin: 0;">
         <strong>Cash In:</strong> {{ fmt_num(r.cash_in) }}<br>
         <strong>Cash Out:</strong> {{ fmt_num(r.cash_out) }}<br>
-        <strong>Collection:</strong> {{ fmt_num(r.collection) }}<br>
         <strong>KYC Today:</strong> {{ r.kyc_today }}<br>
         <strong>KYC Till date:</strong> {{ r.kyc_till_date }}<br>
         <strong>Today Agent Hit:</strong> {{ r.today_agent_hit }}<br>
-        <strong>Total Agent Qt :</strong> {{ r.total_agent_qt }}<br>
-        <strong>Total TXN Target :</strong> {{ fmt_num(r.total_txn_target) }}<br>
-        <strong>Today TXN:</strong> {{ fmt_num(r.today_txn) }}<br>
-        <strong>Achievement :</strong> {{ fmt_num(r.achievement) }}
+        <strong>Retail Merchant Till Date:</strong> {{ r.retail_merchant_till_date }}<br>
+        <strong>Today TXN Target:</strong> {{ fmt_num(r.today_txn_target) }}<br>
+        <strong>Today TXN Achieved:</strong> {{ fmt_num(r.today_txn_achieved) }}
       </p>
     </div>
     {% endfor %}

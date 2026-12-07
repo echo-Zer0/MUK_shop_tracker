@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Shop Visit Tracker{% endblock %}</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='icon.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-shell">
       <a class="brand brand-wrap" href="{{ url_for('admin.dashboard') }}">
-        <span class="icon" aria-hidden="true"></span>
+        <img class="icon" src="{{ url_for('static', filename='icon.png') }}" alt="">
         <span>Shop Visit Tracker</span>
       </a>
       {% if current_admin %}

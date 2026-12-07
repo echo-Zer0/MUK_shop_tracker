@@ -8,7 +8,6 @@ import json
 import secrets
 from datetime import timedelta
 
-from sqlalchemy import or_
 from werkzeug.security import generate_password_hash
 
 from shoptracker.extensions import db
@@ -39,13 +38,6 @@ def purge_expired_pending_imports() -> None:
     db.session.commit()
 
 
-def _dsr_email_for_number(dsr_number: str) -> str:
-    clean = dsr_number.strip().lower()
-    if "@" in clean:
-        return clean
-    return f"{clean}@dsr.local"
-
-
 def preview_dsr_csv_import(raw_csv_text: str, admin_id: int) -> dict:
     """Validate a DSR/Agent CSV upload and store valid rows server-side for confirmation."""
     purge_expired_pending_imports()
@@ -74,7 +66,6 @@ def preview_dsr_csv_import(raw_csv_text: str, admin_id: int) -> dict:
     for emp in Employee.query.all():
         if emp.phone:
             existing_dsrs_by_key[emp.phone.strip().lower()] = emp
-        existing_dsrs_by_key[emp.email.strip().lower()] = emp
 
     seen_agents: set[str] = set()
     valid_rows: list[dict] = []
@@ -107,8 +98,7 @@ def preview_dsr_csv_import(raw_csv_text: str, admin_id: int) -> dict:
             continue
 
         dsr_key = dsr_number.lower()
-        dsr_email = _dsr_email_for_number(dsr_number)
-        existing_dsr = existing_dsrs_by_key.get(dsr_key) or existing_dsrs_by_key.get(dsr_email)
+        existing_dsr = existing_dsrs_by_key.get(dsr_key)
 
         if existing_dsr is None and len(dsr_password) < 8:
             invalid_rows.append(
@@ -124,7 +114,6 @@ def preview_dsr_csv_import(raw_csv_text: str, admin_id: int) -> dict:
             "row_num": idx,
             "dsr_name": (dsr_name or f"DSR {dsr_number}")[:255],
             "dsr_number": dsr_number[:64],
-            "dsr_email": dsr_email[:255],
             "dsr_password": dsr_password,
             "dsr_route": dsr_route[:255],
             "agent_number": agent_number[:64],
@@ -218,14 +207,11 @@ def confirm_dsr_csv_import(import_id: str, admin_id: int) -> dict[str, int]:
             existing_agents.add(agent_number)
 
             dsr_number = row["dsr_number"]
-            dsr_email = row["dsr_email"]
             dsr_key = dsr_number.lower()
 
             emp = dsr_cache.get(dsr_key)
             if emp is None:
-                emp = Employee.query.filter(
-                    or_(Employee.phone == dsr_number, Employee.email == dsr_email)
-                ).first()
+                emp = Employee.query.filter_by(phone=dsr_number).first()
                 if emp is None:
                     pw = row["dsr_password"]
                     if len(pw) < 8:
@@ -234,7 +220,6 @@ def confirm_dsr_csv_import(import_id: str, admin_id: int) -> dict[str, int]:
                         )
                     emp = Employee(
                         name=row["dsr_name"],
-                        email=dsr_email,
                         phone=dsr_number,
                         route_name=row.get("dsr_route") or None,
                         password_hash=generate_password_hash(pw),

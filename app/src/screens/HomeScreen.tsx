@@ -113,8 +113,8 @@ export function HomeScreen({navigation, employee, onLogout}: Props) {
               <Text style={styles.greeting}>
                 {employee ? employee.name : 'DSR'}
               </Text>
-              <Text style={styles.email}>
-                {employee?.phone || employee?.email || ''}
+              <Text style={styles.identifier}>
+                {employee?.phone || ''}
               </Text>
               <Text style={styles.routeText}>
                 Route: {employee?.route_name || 'Not set'}
@@ -224,7 +224,7 @@ const styles = StyleSheet.create({
   },
   identityText: {flex: 1},
   greeting: {fontSize: 19, fontWeight: '600', color: bioColors.textPrimary},
-  email: {fontSize: 13, color: bioColors.textMuted, marginTop: 2},
+  identifier: {fontSize: 13, color: bioColors.textMuted, marginTop: 2},
   routeText: {fontSize: 13, color: bioColors.cyan, fontWeight: '600', marginTop: 2},
   secondaryActionBtn: {
     backgroundColor: bioColors.secondaryBg,

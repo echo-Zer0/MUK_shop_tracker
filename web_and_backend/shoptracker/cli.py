@@ -64,17 +64,16 @@ def register_cli_commands(app) -> None:
         """Seed 3 demo employees, 10 demo shops, and sample visits."""
         demo_password = "Demo@1234"
         employees_data = [
-            ("Rahim Uddin", "rahim@demo.local", "01711000001", "North Dhaka route"),
-            ("Karim Hasan", "karim@demo.local", "01711000002", "Central Dhaka route"),
-            ("Fatema Akter", "fatema@demo.local", "01711000003", "South Dhaka route"),
+            ("Rahim Uddin", "01711000001", "North Dhaka route"),
+            ("Karim Hasan", "01711000002", "Central Dhaka route"),
+            ("Fatema Akter", "01711000003", "South Dhaka route"),
         ]
         created_employees = []
-        for name, email, phone, extra in employees_data:
-            emp = Employee.query.filter_by(email=email).first()
+        for name, phone, extra in employees_data:
+            emp = Employee.query.filter_by(phone=phone).first()
             if emp is None:
                 emp = Employee(
                     name=name,
-                    email=email,
                     phone=phone,
                     password_hash=generate_password_hash(demo_password),
                     extra_info=extra,
@@ -152,7 +151,7 @@ def register_cli_commands(app) -> None:
 
         click.echo("=== Demo Employees (password: Demo@1234) ===")
         for emp in created_employees:
-            click.echo(f"  - {emp.name}: {emp.email}")
+            click.echo(f"  - {emp.name}: {emp.phone}")
         click.echo("\n=== Demo Shops (10 total; print all at /shops/qr-print) ===")
         for shop in created_shops:
             click.echo(

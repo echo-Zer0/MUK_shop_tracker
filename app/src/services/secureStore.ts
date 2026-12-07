@@ -4,10 +4,10 @@ import {Employee} from '../types';
 
 const KEYCHAIN_SERVICE = 'com.shoptracker.auth';
 const EMPLOYEE_KEY = 'shoptracker_employee_v1';
-const RESET_STATE_KEY = 'shoptracker_reset_state_v1';
+const RESET_STATE_KEY = 'shoptracker_reset_state_v2';
 
 export interface SavedResetState {
-  email: string;
+  dsrNumber: string;
   resetToken: string;
 }
 
