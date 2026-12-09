@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Daily DSR Reports - Shop Visit Tracker{% endblock %}
+{% block content %}
+<div class="actions-row no-print" style="justify-content: space-between; margin-bottom: 1rem;">
+  <h1 style="margin: 0;">Daily DSR Reports ({{ total }})</h1>
+  <div class="actions-row">
+    <a class="btn" href="{{ url_for('admin.daily_reports_download', employee_id=filters.employee_id, date_from=filters.date_from, date_to=filters.date_to) }}">Download CSV</a>
+    <a class="btn" target="_blank" rel="noopener" href="{{ url_for('admin.daily_reports', employee_id=filters.employee_id, date_from=filters.date_from, date_to=filters.date_to, print=1) }}">Print</a>
+  </div>
+</div>
+
+<section class="card no-print">
+  <h2 style="margin-top: 0;">Download Report by Date</h2>
+  <form method="get" action="{{ url_for('admin.daily_reports_download') }}" class="filter-grid">
+    <div>
+      <label for="dl_employee_id">DSR</label>
+      <select id="dl_employee_id" name="employee_id">
+        <option value="">All DSRs</option>
+        {% for employee in employees %}
+        <option value="{{ employee.id }}" {% if filters.employee_id == employee.id %}selected{% endif %}>{{ employee.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="dl_date_from">From Date</label>
+      <input id="dl_date_from" name="date_from" type="date" value="{{ filters.date_from }}">
+    </div>
+    <div>
+      <label for="dl_date_to">To Date</label>
+      <input id="dl_date_to" name="date_to" type="date" value="{{ filters.date_to }}">
+    </div>
+    <div class="filter-actions">
+      <button type="submit" class="btn btn-primary">Download Report</button>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Submitted</th>
+          <th>DSR</th>
+          <th>Route</th>
+          <th>Cash In</th>
+          <th>Cash Out</th>
+          <th>KYC Today</th>
+          <th>KYC Till Date</th>
+          <th>Today Agent Hit</th>
+          <th>Retail Merchant Till Date</th>
+          <th>Today TXN Target</th>
+          <th>Today TXN Achieved</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for report in reports %}
+        <tr>
+          <td>{{ format_local(report.submitted_at) }}</td>
+          <td>
+            <a href="{{ url_for('admin.dsr_detail', emp_id=report.employee.id) }}">{{ report.employee.name }}</a>
+            <br><span class="muted">{{ report.employee.phone or "-" }}</span>
+          </td>
+          <td>{{ report.route_name or report.employee.route_name or "-" }}</td>
+          <td>{{ fmt_num(report.cash_in) }}</td>
+          <td>{{ fmt_num(report.cash_out) }}</td>
+          <td>{{ report.kyc_today }}</td>
+          <td>{{ report.kyc_till_date }}</td>
+          <td>{{ report.today_agent_hit }}</td>
+          <td>{{ report.retail_merchant_till_date }}</td>
+          <td>{{ fmt_num(report.today_txn_target) }}</td>
+          <td>{{ fmt_num(report.today_txn_achieved) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="11" class="muted">No DSR reports match the selected filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pagination and pagination.pages > 1 %}
+  <div class="actions-row no-print" style="margin-top: 1rem;">
+    {% if pagination.has_prev %}
+    <a class="btn btn-sm" href="{{ url_for('admin.daily_reports', page=pagination.prev_num, employee_id=filters.employee_id, date_from=filters.date_from, date_to=filters.date_to) }}">Previous</a>
+    {% endif %}
+    <span class="muted">Page {{ pagination.page }} of {{ pagination.pages }}</span>
+    {% if pagination.has_next %}
+    <a class="btn btn-sm" href="{{ url_for('admin.daily_reports', page=pagination.next_num, employee_id=filters.employee_id, date_from=filters.date_from, date_to=filters.date_to) }}">Next</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+
+{% if print_mode %}
+<script>
+  window.addEventListener('load', function () {
+    window.print();
+  });
+</script>
+{% endif %}
+{% endblock %}

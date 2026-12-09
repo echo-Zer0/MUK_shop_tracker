@@ -1,0 +1,105 @@
+<section class="card">
+  <div class="actions-row" style="justify-content: space-between; align-items: center; gap: 0.75rem;">
+    <div>
+      <h2 style="margin: 0;" id="summary-heading">
+        {{ "Monthly Summary" if summary_mode == "monthly" else "Today's Summary" }} &mdash; {{ selected_dsr_name }}
+      </h2>
+      <p class="muted" style="margin: 0.25rem 0 0;">
+        Showing aggregated totals for {{ selected_dsr_name }}.
+      </p>
+    </div>
+    <div class="actions-row no-print" style="gap: 0.75rem; align-items: center;">
+      {% if show_summary_dsr_filter %}
+      <form method="get" action="{{ url_for(summary_endpoint) }}" class="inline-form">
+        <input type="hidden" name="summary" id="summary-mode-input" value="{{ summary_mode }}">
+        <select name="employee_id" aria-label="Filter summary by DSR" onchange="this.form.submit()" style="width: auto; min-width: 160px;">
+          <option value="">All DSRs</option>
+          {% for employee in employees %}
+          <option value="{{ employee.id }}" {% if filters.employee_id == employee.id %}selected{% endif %}>{{ employee.name }}</option>
+          {% endfor %}
+        </select>
+      </form>
+      {% endif %}
+      <div class="capsule-toggle" role="tablist" aria-label="Summary period">
+        <a
+          href="{{ url_for(summary_endpoint, employee_id=filters.employee_id, date_from=filters.date_from, date_to=filters.date_to, summary='daily') }}"
+          class="capsule-btn {% if summary_mode != 'monthly' %}active{% endif %}"
+          data-summary-target="daily"
+          role="tab"
+          aria-selected="{{ 'true' if summary_mode != 'monthly' else 'false' }}"
+        >Daily</a>
+        <a
+          href="{{ url_for(summary_endpoint, employee_id=filters.employee_id, date_from=filters.date_from, date_to=filters.date_to, summary='monthly') }}"
+          class="capsule-btn {% if summary_mode == 'monthly' %}active{% endif %}"
+          data-summary-target="monthly"
+          role="tab"
+          aria-selected="{{ 'true' if summary_mode == 'monthly' else 'false' }}"
+        >Monthly</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="summary-panel-daily" class="summary-grid" {% if summary_mode == 'monthly' %}hidden{% endif %}>
+    {% if visits_today is defined %}
+    <div class="summary-stat"><div class="summary-label">Visits Today</div><div class="summary-value">{{ visits_today }}</div></div>
+    <div class="summary-stat"><div class="summary-label">Visits This Week (Mon–Sun)</div><div class="summary-value">{{ visits_week }}</div></div>
+    {% endif %}
+    <div class="summary-stat"><div class="summary-label">Reports Today</div><div class="summary-value">{{ daily_summary.report_count }}</div></div>
+    <div class="summary-stat"><div class="summary-label">Total Cash In</div><div class="summary-value">{{ daily_summary.cash_in }}</div></div>
+    <div class="summary-stat"><div class="summary-label">Total Cash Out</div><div class="summary-value">{{ daily_summary.cash_out }}</div></div>
+    <div class="summary-stat"><div class="summary-label">Total KYC Today</div><div class="summary-value">{{ daily_summary.kyc_today }}</div></div>
+    <div class="summary-stat"><div class="summary-label">KYC Till Date</div><div class="summary-value">{{ daily_summary.kyc_till_date }}</div></div>
+    <div class="summary-stat"><div class="summary-label">Today Agent Hit</div><div class="summary-value">{{ daily_summary.today_agent_hit }}</div></div>
+    <div class="summary-stat"><div class="summary-label">Retail Merchant Till Date</div><div class="summary-value">{{ daily_summary.retail_merchant_till_date }}</div></div>
+    <div class="summary-stat"><div class="summary-label">Today TXN Target</div><div class="summary-value">{{ daily_summary.today_txn_target }}</div></div>
+    <div class="summary-stat"><div class="summary-label">Today TXN Achieved</div><div class="summary-value">{{ daily_summary.today_txn_achieved }}</div></div>
+  </div>
+
+  <div id="summary-panel-monthly" class="summary-grid" {% if summary_mode != 'monthly' %}hidden{% endif %}>
+    {% if visits_today is defined %}
+    <div class="summary-stat"><div class="summary-label">Visits Today</div><div class="summary-value">{{ visits_today }}</div></div>
+    <div class="summary-stat"><div class="summary-label">Visits This Week (Mon–Sun)</div><div class="summary-value">{{ visits_week }}</div></div>
+    {% endif %}
+    <div class="summary-stat"><div class="summary-label">Reports This Month</div><div class="summary-value">{{ monthly_summary.report_count }}</div></div>
+    <div class="summary-stat"><div class="summary-label">Total Cash In</div><div class="summary-value">{{ monthly_summary.cash_in }}</div></div>
+    <div class="summary-stat"><div class="summary-label">Total Cash Out</div><div class="summary-value">{{ monthly_summary.cash_out }}</div></div>
+    <div class="summary-stat"><div class="summary-label">Total KYC Today</div><div class="summary-value">{{ monthly_summary.kyc_today }}</div></div>
+    <div class="summary-stat"><div class="summary-label">KYC Till Date</div><div class="summary-value">{{ monthly_summary.kyc_till_date }}</div></div>
+    <div class="summary-stat"><div class="summary-label">Today Agent Hit</div><div class="summary-value">{{ monthly_summary.today_agent_hit }}</div></div>
+    <div class="summary-stat"><div class="summary-label">Retail Merchant Till Date</div><div class="summary-value">{{ monthly_summary.retail_merchant_till_date }}</div></div>
+    <div class="summary-stat"><div class="summary-label">Today TXN Target</div><div class="summary-value">{{ monthly_summary.today_txn_target }}</div></div>
+    <div class="summary-stat"><div class="summary-label">Today TXN Achieved</div><div class="summary-value">{{ monthly_summary.today_txn_achieved }}</div></div>
+  </div>
+</section>
+
+<script>
+  (function () {
+    var buttons = document.querySelectorAll('[data-summary-target]');
+    var dailyPanel = document.getElementById('summary-panel-daily');
+    var monthlyPanel = document.getElementById('summary-panel-monthly');
+    var heading = document.getElementById('summary-heading');
+    var modeInput = document.getElementById('summary-mode-input');
+    var dsrName = {{ selected_dsr_name | tojson }};
+    buttons.forEach(function (btn) {
+      btn.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        var mode = btn.getAttribute('data-summary-target');
+        buttons.forEach(function (b) {
+          var active = b.getAttribute('data-summary-target') === mode;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        if (dailyPanel && monthlyPanel) {
+          dailyPanel.hidden = mode === 'monthly';
+          monthlyPanel.hidden = mode !== 'monthly';
+        }
+        if (modeInput) {
+          modeInput.value = mode;
+        }
+        if (heading) {
+          heading.textContent = (mode === 'monthly' ? 'Monthly Summary' : "Today's Summary") + ' \u2014 ' + dsrName;
+        }
+      });
+    });
+  })();
+</script>
