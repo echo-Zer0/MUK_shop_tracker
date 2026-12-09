@@ -2,6 +2,19 @@
 
 set -Eeuo pipefail
 
+DEBUG_MODE=0
+for arg in "$@"; do
+    case "$arg" in
+        --debug|-d)
+            DEBUG_MODE=1
+            ;;
+        *)
+            echo "Usage: $0 [--debug]" >&2
+            exit 1
+            ;;
+    esac
+done
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
@@ -103,6 +116,16 @@ export QR_DIR="${QR_DIR:-$QR_DIR}"
 
 echo "Applying database migrations..."
 "$FLASK" --app wsgi db upgrade
+
+if [[ "$DEBUG_MODE" -eq 1 ]]; then
+    BIND_HOST="${HOST:-0.0.0.0}"
+    BIND_PORT="${PORT:-5000}"
+    export FLASK_DEBUG=1
+    echo "Starting Flask in DEBUG mode on http://${BIND_HOST}:${BIND_PORT}"
+    echo "Storage: $STORAGE_ROOT"
+    echo "Logs: $LOG_FILE"
+    exec "$FLASK" --app wsgi run --debug --host "$BIND_HOST" --port "$BIND_PORT"
+fi
 
 BIND_HOST="${HOST:-127.0.0.1}"
 BIND_PORT="${PORT:-8000}"

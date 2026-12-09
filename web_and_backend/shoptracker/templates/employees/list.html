@@ -35,7 +35,7 @@
 </section>
 
 <section class="card">
-  <p class="muted">Click any DSR to view all associated shops, daily reports, and Google Map visit locations.</p>
+  <p class="muted">Click any DSR to view associated shops and Google Map visit locations. Daily reports are available in the Daily Reports section.</p>
   <div class="table-wrap">
   <table>
     <thead>
@@ -103,33 +103,4 @@
   </div>
 </section>
 
-<section class="card">
-  <h2>Submitted DSR Daily Reports ({{ recent_reports|length }})</h2>
-  {% if recent_reports %}
-  <div class="grid-cards">
-    {% for r in recent_reports %}
-    <div class="card" style="margin-bottom: 0;">
-      <p style="margin: 0 0 0.5rem;">
-        <strong>Date :</strong> {{ local_date(r.submitted_at) }}<br>
-        <strong>Route Name:</strong> {{ r.route_name or r.employee.route_name or "-" }}<br>
-        <strong>DSR Name :</strong> <a href="{{ url_for('admin.dsr_detail', emp_id=r.employee.id) }}">{{ r.employee.name }}</a>
-      </p>
-      <hr>
-      <p style="margin: 0;">
-        <strong>Cash In:</strong> {{ fmt_num(r.cash_in) }}<br>
-        <strong>Cash Out:</strong> {{ fmt_num(r.cash_out) }}<br>
-        <strong>KYC Today:</strong> {{ r.kyc_today }}<br>
-        <strong>KYC Till date:</strong> {{ r.kyc_till_date }}<br>
-        <strong>Today Agent Hit:</strong> {{ r.today_agent_hit }}<br>
-        <strong>Retail Merchant Till Date:</strong> {{ r.retail_merchant_till_date }}<br>
-        <strong>Today TXN Target:</strong> {{ fmt_num(r.today_txn_target) }}<br>
-        <strong>Today TXN Achieved:</strong> {{ fmt_num(r.today_txn_achieved) }}
-      </p>
-    </div>
-    {% endfor %}
-  </div>
-  {% else %}
-  <p class="muted">No DSR daily reports submitted yet.</p>
-  {% endif %}
-</section>
 {% endblock %}

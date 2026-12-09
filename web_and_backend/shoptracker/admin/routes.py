@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import secrets
 import time
-from io import BytesIO
+import csv
+from io import BytesIO, StringIO
 from pathlib import Path
 
 from flask import (
@@ -20,7 +21,7 @@ from flask import (
     session,
     url_for,
 )
-from sqlalchemy import case, inspect
+from sqlalchemy import case, func, inspect
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from shoptracker.admin import admin_bp
@@ -43,7 +44,9 @@ from shoptracker.services.imports import (
 from shoptracker.services.qr import render_shop_qr_png
 from shoptracker.services.timeutil import (
     day_bounds_utc,
+    format_local,
     local_date_range_to_utc,
+    month_bounds_utc,
     parse_utc_iso,
     utc_now,
     utc_now_iso,
@@ -209,19 +212,18 @@ def logout():
     return redirect(url_for("admin.login"))
 
 
-def get_missed_shops_for_week(tz_name: str) -> list[Shop]:
+def get_missed_shops_for_week(tz_name: str, employee_id: int | None = None) -> list[Shop]:
     """Return active shops with zero visits during the current Mon-Sun week in tz_name."""
     week_start, week_end = week_bounds_utc(tz_name)
-    visited_shop_ids = (
-        db.session.query(Visit.shop_id)
-        .filter(Visit.visit_time >= week_start, Visit.visit_time < week_end)
-        .distinct()
+    visited_shop_ids = db.session.query(Visit.shop_id).filter(
+        Visit.visit_time >= week_start, Visit.visit_time < week_end
     )
-    return (
-        Shop.query.filter(Shop.is_active == 1, ~Shop.id.in_(visited_shop_ids))
-        .order_by(Shop.shop_name.asc())
-        .all()
-    )
+    if employee_id:
+        visited_shop_ids = visited_shop_ids.filter(Visit.employee_id == employee_id)
+    query = Shop.query.filter(Shop.is_active == 1, ~Shop.id.in_(visited_shop_ids.distinct()))
+    if employee_id:
+        query = query.filter(Shop.dsr_id == employee_id)
+    return query.order_by(Shop.shop_name.asc()).all()
 
 
 @admin_bp.get("/")
@@ -239,12 +241,8 @@ def dashboard():
         Visit.visit_time >= week_start, Visit.visit_time < week_end
     ).count()
     active_employees = Employee.query.filter_by(is_active=1).count()
-    flagged_week = Visit.query.filter(
-        Visit.visit_time >= week_start,
-        Visit.visit_time < week_end,
-        Visit.flags != "",
-    ).count()
-    missed_shops = get_missed_shops_for_week(tz_name)
+    selected_emp_id = request.args.get("employee_id", type=int) or None
+    missed_shops = get_missed_shops_for_week(tz_name, selected_emp_id)
 
     pending_admin_count = 0
     if g.current_admin.is_primary:
@@ -252,16 +250,28 @@ def dashboard():
 
     pending_resets_count = PasswordResetRequest.query.filter_by(status="pending").count()
 
+    month_start, month_end = month_bounds_utc(tz_name)
+    employees = Employee.query.order_by(Employee.name.asc()).all()
+    summary_mode = "monthly" if request.args.get("summary") == "monthly" else "daily"
+    daily_summary = _dsr_report_summary(today_start, today_end, selected_emp_id)
+    monthly_summary = _dsr_report_summary(month_start, month_end, selected_emp_id)
+    selected_dsr = next((e for e in employees if e.id == selected_emp_id), None)
+
     return render_template(
         "dashboard.html",
         admin=g.current_admin,
         visits_today=visits_today,
         visits_week=visits_week,
         active_employees=active_employees,
-        flagged_week=flagged_week,
         missed_shops=missed_shops,
         pending_admin_count=pending_admin_count,
         pending_resets_count=pending_resets_count,
+        employees=employees,
+        filters={"employee_id": selected_emp_id or "", "date_from": "", "date_to": ""},
+        summary_mode=summary_mode,
+        daily_summary=daily_summary,
+        monthly_summary=monthly_summary,
+        selected_dsr_name=selected_dsr.name if selected_dsr else "All DSRs",
     )
 
 
@@ -533,11 +543,6 @@ def shop_qr_png(shop_id: int):
 @require_admin
 def employees_list():
     """List DSRs or create a new DSR."""
-    recent_reports = (
-        DsrReport.query.order_by(DsrReport.submitted_at.desc(), DsrReport.id.desc())
-        .limit(50)
-        .all()
-    )
     if request.method == "POST":
         name = (request.form.get("name") or "").strip()
         phone = (request.form.get("phone") or "").strip()[:64] or None
@@ -551,15 +556,15 @@ def employees_list():
         if not name or not phone:
             flash("DSR name and DSR number are required.", "error")
             employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
-            return render_template("employees/list.html", employees=employees, recent_reports=recent_reports), 400
+            return render_template("employees/list.html", employees=employees), 400
         if len(password) < 8:
             flash("Initial password must be at least 8 characters.", "error")
             employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
-            return render_template("employees/list.html", employees=employees, recent_reports=recent_reports), 400
+            return render_template("employees/list.html", employees=employees), 400
         if phone and Employee.query.filter_by(phone=phone).first() is not None:
             flash("A DSR with that DSR number already exists.", "error")
             employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
-            return render_template("employees/list.html", employees=employees, recent_reports=recent_reports), 400
+            return render_template("employees/list.html", employees=employees), 400
 
         emp = Employee(
             name=name[:255],
@@ -577,14 +582,14 @@ def employees_list():
         return redirect(url_for("admin.employees_list"))
 
     employees = Employee.query.order_by(Employee.is_active.desc(), Employee.name.asc()).all()
-    return render_template("employees/list.html", employees=employees, recent_reports=recent_reports)
+    return render_template("employees/list.html", employees=employees)
 
 
 @admin_bp.get("/dsrs/<int:emp_id>")
 @admin_bp.get("/employees/<int:emp_id>")
 @require_admin
 def dsr_detail(emp_id: int):
-    """Show DSR details, associated shops, daily reports, and recent visits."""
+    """Show DSR details, associated shops, and recent visits."""
     emp = db.session.get(Employee, emp_id)
     if emp is None:
         abort(404)
@@ -600,18 +605,170 @@ def dsr_detail(emp_id: int):
         .limit(50)
         .all()
     )
-    reports = (
-        DsrReport.query.filter_by(employee_id=emp.id)
-        .order_by(DsrReport.submitted_at.desc(), DsrReport.id.desc())
-        .limit(50)
-        .all()
-    )
     return render_template(
         "dsrs/detail.html",
         dsr=emp,
         associated_shops=associated_shops,
         recent_visits=recent_visits,
+    )
+
+
+def _dsr_report_filters():
+    """Return the filtered DSR report query and selected filter values."""
+    tz_name = current_app.config["TIMEZONE"]
+    employee_id = request.args.get("employee_id", type=int)
+    date_from = (request.args.get("date_from") or "").strip()
+    date_to = (request.args.get("date_to") or "").strip()
+
+    query = DsrReport.query.join(Employee)
+    if employee_id:
+        query = query.filter(DsrReport.employee_id == employee_id)
+
+    if date_from or date_to:
+        try:
+            start_utc, end_utc = local_date_range_to_utc(
+                date_from or None, date_to or None, tz_name
+            )
+            if start_utc:
+                query = query.filter(DsrReport.submitted_at >= start_utc)
+            if end_utc:
+                query = query.filter(DsrReport.submitted_at < end_utc)
+        except ValueError:
+            flash("Invalid date filter format; expected YYYY-MM-DD.", "error")
+
+    return query, {
+        "employee_id": employee_id,
+        "date_from": date_from,
+        "date_to": date_to,
+    }
+
+
+def _dsr_report_summary(start_iso: str, end_iso: str, employee_id: int | None = None) -> dict[str, int]:
+    """Return aggregated DSR report totals for [start_iso, end_iso), optionally filtered by DSR."""
+    query = db.session.query(
+        func.count(DsrReport.id),
+        func.coalesce(func.sum(DsrReport.cash_in), 0),
+        func.coalesce(func.sum(DsrReport.cash_out), 0),
+        func.coalesce(func.sum(DsrReport.kyc_today), 0),
+        func.coalesce(func.sum(DsrReport.kyc_till_date), 0),
+        func.coalesce(func.sum(DsrReport.today_agent_hit), 0),
+        func.coalesce(func.sum(DsrReport.retail_merchant_till_date), 0),
+        func.coalesce(func.sum(DsrReport.today_txn_target), 0),
+        func.coalesce(func.sum(DsrReport.today_txn_achieved), 0),
+    ).filter(
+        DsrReport.submitted_at >= start_iso,
+        DsrReport.submitted_at < end_iso,
+    )
+    if employee_id:
+        query = query.filter(DsrReport.employee_id == employee_id)
+    row = query.one()
+    visited_q = db.session.query(Visit.shop_id).filter(
+        Visit.visit_time >= start_iso,
+        Visit.visit_time < end_iso,
+    )
+    if employee_id:
+        visited_q = visited_q.filter(Visit.employee_id == employee_id)
+    missed_q = Shop.query.filter(Shop.is_active == 1, ~Shop.id.in_(visited_q.distinct()))
+    if employee_id:
+        missed_q = missed_q.filter(Shop.dsr_id == employee_id)
+
+    return {
+        "report_count": int(row[0] or 0),
+        "shops_not_visited": int(missed_q.count()),
+        "cash_in": int(row[1] or 0),
+        "cash_out": int(row[2] or 0),
+        "kyc_today": int(row[3] or 0),
+        "kyc_till_date": int(row[4] or 0),
+        "today_agent_hit": int(row[5] or 0),
+        "retail_merchant_till_date": int(row[6] or 0),
+        "today_txn_target": int(row[7] or 0),
+        "today_txn_achieved": int(row[8] or 0),
+    }
+
+
+@admin_bp.get("/daily-reports")
+@require_admin
+def daily_reports():
+    """Display submitted DSR reports with DSR and date filters and daily/monthly summaries."""
+    query, filters = _dsr_report_filters()
+    query = query.order_by(DsrReport.submitted_at.desc(), DsrReport.id.desc())
+    employees = Employee.query.order_by(Employee.name.asc()).all()
+    print_mode = request.args.get("print") == "1"
+    summary_mode = "monthly" if request.args.get("summary") == "monthly" else "daily"
+
+    tz_name = current_app.config["TIMEZONE"]
+    day_start, day_end = day_bounds_utc(tz_name)
+    month_start, month_end = month_bounds_utc(tz_name)
+    selected_emp_id = filters["employee_id"] or None
+    daily_summary = _dsr_report_summary(day_start, day_end, selected_emp_id)
+    monthly_summary = _dsr_report_summary(month_start, month_end, selected_emp_id)
+    selected_dsr = next((e for e in employees if e.id == selected_emp_id), None)
+
+    if print_mode:
+        reports = query.all()
+        total = len(reports)
+        pagination = None
+    else:
+        pagination = query.paginate(
+            page=max(1, request.args.get("page", 1, type=int)),
+            per_page=50,
+            error_out=False,
+        )
+        reports = pagination.items
+        total = pagination.total
+
+    return render_template(
+        "daily_reports.html",
         reports=reports,
+        employees=employees,
+        filters=filters,
+        pagination=pagination,
+        total=total,
+        print_mode=print_mode,
+        summary_mode=summary_mode,
+        daily_summary=daily_summary,
+        monthly_summary=monthly_summary,
+        selected_dsr_name=selected_dsr.name if selected_dsr else "All DSRs",
+    )
+
+
+@admin_bp.get("/daily-reports/download")
+@require_admin
+def daily_reports_download():
+    """Download filtered DSR reports as a CSV file."""
+    query, _filters = _dsr_report_filters()
+    reports = query.order_by(DsrReport.submitted_at.desc(), DsrReport.id.desc()).all()
+    tz_name = current_app.config["TIMEZONE"]
+    csv_text = BytesIO()
+    text_stream = StringIO()
+    writer = csv.writer(text_stream)
+    writer.writerow(
+        [
+            "Submitted At", "DSR", "DSR Number", "Route", "Cash In", "Cash Out",
+            "KYC Today", "KYC Till Date", "Today Agent Hit",
+            "Retail Merchant Till Date", "Today TXN Target", "Today TXN Achieved",
+        ]
+    )
+    for report in reports:
+        writer.writerow(
+            [
+                format_local(report.submitted_at, tz_name, "%Y-%m-%d %H:%M:%S"),
+                report.employee.name,
+                report.employee.phone or "",
+                report.route_name or report.employee.route_name or "",
+                report.cash_in, report.cash_out, report.kyc_today,
+                report.kyc_till_date, report.today_agent_hit,
+                report.retail_merchant_till_date, report.today_txn_target,
+                report.today_txn_achieved,
+            ]
+        )
+    csv_text.write(text_stream.getvalue().encode("utf-8-sig"))
+    csv_text.seek(0)
+    return send_file(
+        csv_text,
+        mimetype="text/csv",
+        as_attachment=True,
+        download_name="dsr-reports.csv",
     )
 
 
@@ -810,7 +967,17 @@ def serve_recording(filename: str):
 @admin_bp.route("/settings", methods=["GET", "POST"])
 @require_admin
 def settings():
-    """Allow the logged-in admin to change their own password."""
+    """Allow the logged-in admin to change their own password and access reset/admin queues."""
+    pending_resets_count = PasswordResetRequest.query.filter_by(status="pending").count()
+    pending_admins_count = (
+        Admin.query.filter_by(status="pending").count()
+        if g.current_admin.is_primary
+        else 0
+    )
+    ctx = {
+        "pending_resets_count": pending_resets_count,
+        "pending_admins_count": pending_admins_count,
+    }
     if request.method == "POST":
         current_pw = request.form.get("current_password") or ""
         new_pw = request.form.get("new_password") or ""
@@ -818,17 +985,17 @@ def settings():
 
         if not check_password_hash(g.current_admin.password_hash, current_pw):
             flash("Current password is incorrect.", "error")
-            return render_template("settings.html"), 400
+            return render_template("settings.html", **ctx), 400
         if len(new_pw) < 8:
             flash("New password must be at least 8 characters.", "error")
-            return render_template("settings.html"), 400
+            return render_template("settings.html", **ctx), 400
         if new_pw != confirm_pw:
             flash("New passwords do not match.", "error")
-            return render_template("settings.html"), 400
+            return render_template("settings.html", **ctx), 400
 
         g.current_admin.password_hash = generate_password_hash(new_pw)
         db.session.commit()
         flash("Password updated.", "success")
         return redirect(url_for("admin.settings"))
 
-    return render_template("settings.html")
+    return render_template("settings.html", **ctx)

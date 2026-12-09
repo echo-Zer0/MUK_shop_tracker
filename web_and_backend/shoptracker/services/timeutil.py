@@ -87,6 +87,20 @@ def week_bounds_utc(tz_name: str, ref_utc: datetime | None = None) -> tuple[str,
     return to_utc_iso(start_local), to_utc_iso(end_local)
 
 
+def month_bounds_utc(tz_name: str, ref_utc: datetime | None = None) -> tuple[str, str]:
+    """Return [first_of_month_00_utc_iso, first_of_next_month_00_utc_iso) in the configured timezone."""
+    tz = ZoneInfo(tz_name)
+    now_local = (ref_utc or utc_now()).astimezone(tz)
+    first_of_month = now_local.date().replace(day=1)
+    if first_of_month.month == 12:
+        next_month = first_of_month.replace(year=first_of_month.year + 1, month=1)
+    else:
+        next_month = first_of_month.replace(month=first_of_month.month + 1)
+    start_local = datetime.combine(first_of_month, time.min, tzinfo=tz)
+    end_local = datetime.combine(next_month, time.min, tzinfo=tz)
+    return to_utc_iso(start_local), to_utc_iso(end_local)
+
+
 def local_date_range_to_utc(
     start_date_str: str | None, end_date_str: str | None, tz_name: str
 ) -> tuple[str | None, str | None]:

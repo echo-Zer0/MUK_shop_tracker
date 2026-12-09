@@ -217,7 +217,7 @@ Login, ForgotPassword (request, status, set new password), Home (Scan button + l
 - Only one upload worker runs at a time.
 
 ### Config
-`src/config.ts` exports `API_BASE_URL`. For USB debugging with `adb reverse`, it is `http://localhost:5000` (see `RUNNING.md`). Android debug builds enable cleartext HTTP; release builds must use HTTPS.
+`src/config.ts` exports `API_BASE_URL`, configured for the hosted backend at `https://muk-rdh.duckdns.org`. Android debug builds can use a local HTTP backend during development; release builds use HTTPS.
 
 ## 10. Testing (pytest)
 

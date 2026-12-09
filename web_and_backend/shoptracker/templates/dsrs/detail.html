@@ -46,36 +46,6 @@
 </div>
 
 <section class="card">
-  <h2>DSR Daily Reports ({{ reports|length }})</h2>
-  {% if reports %}
-  <div class="grid-cards">
-    {% for r in reports %}
-    <div class="card" style="margin-bottom: 0;">
-      <p style="margin: 0 0 0.5rem;">
-        <strong>Date :</strong> {{ local_date(r.submitted_at) }}<br>
-        <strong>Route Name:</strong> {{ r.route_name or dsr.route_name or "-" }}<br>
-        <strong>DSR Name :</strong> {{ dsr.name }}
-      </p>
-      <hr>
-      <p style="margin: 0;">
-        <strong>Cash In:</strong> {{ fmt_num(r.cash_in) }}<br>
-        <strong>Cash Out:</strong> {{ fmt_num(r.cash_out) }}<br>
-        <strong>KYC Today:</strong> {{ r.kyc_today }}<br>
-        <strong>KYC Till date:</strong> {{ r.kyc_till_date }}<br>
-        <strong>Today Agent Hit:</strong> {{ r.today_agent_hit }}<br>
-        <strong>Retail Merchant Till Date:</strong> {{ r.retail_merchant_till_date }}<br>
-        <strong>Today TXN Target:</strong> {{ fmt_num(r.today_txn_target) }}<br>
-        <strong>Today TXN Achieved:</strong> {{ fmt_num(r.today_txn_achieved) }}
-      </p>
-    </div>
-    {% endfor %}
-  </div>
-  {% else %}
-  <p class="muted">No daily reports submitted by this DSR yet.</p>
-  {% endif %}
-</section>
-
-<section class="card">
   <h2>Associated Shops / Agents ({{ associated_shops|length }})</h2>
   {% if associated_shops %}
   <div class="table-wrap">

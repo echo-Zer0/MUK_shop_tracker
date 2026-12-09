@@ -1,8 +1,28 @@
 {% extends "base.html" %}
 {% block title %}Settings - Shop Visit Tracker{% endblock %}
 {% block content %}
+<section class="card" style="margin-bottom: 1.25rem;">
+  <h1>Settings &amp; Access</h1>
+  <div class="actions-row" style="gap: 0.75rem; margin-top: 0.75rem;">
+    <a class="btn" href="{{ url_for('admin.password_resets_list') }}">
+      Password Resets
+      {% if pending_resets_count %}
+        <span class="badge badge-warn" style="margin-left: 0.4rem;">{{ pending_resets_count }}</span>
+      {% endif %}
+    </a>
+    {% if current_admin.is_primary %}
+      <a class="btn" href="{{ url_for('admin.admins_list') }}">
+        Admins
+        {% if pending_admins_count %}
+          <span class="badge badge-warn" style="margin-left: 0.4rem;">{{ pending_admins_count }}</span>
+        {% endif %}
+      </a>
+    {% endif %}
+  </div>
+</section>
+
 <section class="card auth-card">
-  <h1>Change Password</h1>
+  <h2>Change Password</h2>
   <form method="post" action="{{ url_for('admin.settings') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="current_password">Current Password</label>

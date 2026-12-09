@@ -7,9 +7,9 @@ from datetime import timedelta
 from pathlib import Path
 
 from shoptracker.extensions import db
-from shoptracker.models import Admin, Employee, PasswordResetRequest, Shop, Visit
+from shoptracker.models import Admin, DsrReport, Employee, PasswordResetRequest, Shop, Visit
 from shoptracker.services.admins import create_admin_account
-from shoptracker.services.timeutil import to_utc_iso, utc_now, utc_now_iso, week_bounds_utc
+from shoptracker.services.timeutil import to_local_dt, to_utc_iso, utc_now, utc_now_iso, week_bounds_utc
 from tests.conftest import extract_csrf_token
 
 
@@ -217,7 +217,7 @@ def test_csv_import_preview_atomic_confirm_and_dsr_shops(client, app):
     assert agent_upd.status_code == 200
     assert agent_upd.get_json()["shop"]["shop_name"] == "Iqbal Telecom Updated"
 
-    # DSR submits daily report -> visible on /dsrs and /dsrs/<id>
+    # DSR submits daily report -> visible in the dedicated daily reports section
     rep_resp = client.post(
         "/api/dsr/reports",
         headers=headers,
@@ -235,10 +235,19 @@ def test_csv_import_preview_atomic_confirm_and_dsr_shops(client, app):
     assert rep_resp.status_code == 201
 
     dsrs_tab_html = client.get("/dsrs").get_data(as_text=True)
-    assert "330000" in dsrs_tab_html
-    assert "11800000" in dsrs_tab_html
-    assert "480000" in dsrs_tab_html
-    assert "Today TXN Achieved" in dsrs_tab_html
+    assert "Today TXN Achieved" not in dsrs_tab_html
+    reports_html = client.get(f"/daily-reports?employee_id={dsr_id}").get_data(as_text=True)
+    assert "330000" in reports_html
+    assert "11800000" in reports_html
+    assert "480000" in reports_html
+    assert "Retail Merchant Till Date" in reports_html
+    download = client.get(f"/daily-reports/download?employee_id={dsr_id}")
+    assert download.status_code == 200
+    assert download.content_type.startswith("text/csv")
+    assert b"Today TXN Achieved" in download.data
+    print_view = client.get(f"/daily-reports?employee_id={dsr_id}&print=1")
+    assert print_view.status_code == 200
+    assert "window.print()" in print_view.get_data(as_text=True)
     assert "Meherpur Sadar" in dsrs_tab_html
 
     # Atomic rollback test: if an agent_number appears before confirm, ZERO rows are inserted
@@ -641,3 +650,196 @@ def test_shop_delete_and_auto_cleanup_and_ui_columns(client, app):
         assert db.session.get(Shop, shop_id) is None
         assert Visit.query.filter_by(shop_id=shop_id).count() == 0
     assert not (app.config["RECORDINGS_DIR"] / "del_audio.m4a").exists()
+
+
+def test_settings_hosts_password_resets_and_admins_links(app, client):
+    with app.app_context():
+        create_admin_account("primary@example.com", "Password123!")
+        emp = Employee(
+            name="DSR Reset",
+            phone="01711000011",
+            password_hash="x",
+        )
+        db.session.add(emp)
+        db.session.flush()
+        db.session.add(
+            PasswordResetRequest(
+                employee_id=emp.id,
+                token_hash="dummyhash",
+                requested_at=utc_now_iso(),
+                expires_at=to_utc_iso(utc_now() + timedelta(hours=24)),
+                status="pending",
+            )
+        )
+        db.session.commit()
+
+    _login_admin(client, "primary@example.com")
+    dash_html = client.get("/").get_data(as_text=True)
+    nav_match = re.search(r"<nav[^>]*>(.*?)</nav>", dash_html, re.DOTALL)
+    assert nav_match is not None
+    nav_html = nav_match.group(1)
+    # Top nav no longer renders separate Password Resets / Admins links
+    assert 'href="/password-resets"' not in nav_html
+    assert 'href="/admins"' not in nav_html
+    assert 'href="/settings"' in nav_html
+
+    settings_html = client.get("/settings").get_data(as_text=True)
+    assert 'href="/password-resets"' in settings_html
+    assert 'href="/admins"' in settings_html
+    assert "Change Password" in settings_html
+
+
+def test_daily_reports_summary_toggle_dsr_filter_and_date_download(app, client):
+    now_iso = utc_now_iso()
+    local_today = to_local_dt(now_iso, app.config["TIMEZONE"]).date()
+    # Pick an earlier date in the same month (or same day if day==1, still tests filtering)
+    same_month_earlier = local_today - timedelta(days=1) if local_today.day > 1 else local_today
+    earlier_iso = to_utc_iso(utc_now() - timedelta(days=1)) if local_today.day > 1 else now_iso
+
+    with app.app_context():
+        create_admin_account("primary@example.com", "Password123!")
+        dsr1 = Employee(
+            name="DSR Alpha",
+            phone="01711000101",
+            route_name="Route A",
+            password_hash="x",
+        )
+        dsr2 = Employee(
+            name="DSR Beta",
+            phone="01711000102",
+            route_name="Route B",
+            password_hash="x",
+        )
+        db.session.add_all([dsr1, dsr2])
+        db.session.flush()
+        dsr1_id, dsr2_id = dsr1.id, dsr2.id
+
+        db.session.add_all(
+            [
+                DsrReport(
+                    employee_id=dsr1_id,
+                    route_name="Route A",
+                    cash_in=1000,
+                    cash_out=200,
+                    kyc_today=5,
+                    kyc_till_date=50,
+                    today_agent_hit=10,
+                    retail_merchant_till_date=20,
+                    today_txn_target=5000,
+                    today_txn_achieved=4000,
+                    submitted_at=now_iso,
+                ),
+                DsrReport(
+                    employee_id=dsr2_id,
+                    route_name="Route B",
+                    cash_in=2500,
+                    cash_out=300,
+                    kyc_today=7,
+                    kyc_till_date=70,
+                    today_agent_hit=15,
+                    retail_merchant_till_date=30,
+                    today_txn_target=8000,
+                    today_txn_achieved=7500,
+                    submitted_at=now_iso,
+                ),
+                DsrReport(
+                    employee_id=dsr1_id,
+                    route_name="Route A",
+                    cash_in=400,
+                    cash_out=50,
+                    kyc_today=2,
+                    kyc_till_date=45,
+                    today_agent_hit=4,
+                    retail_merchant_till_date=18,
+                    today_txn_target=3000,
+                    today_txn_achieved=2500,
+                    submitted_at=earlier_iso,
+                ),
+            ]
+        )
+        s1 = Shop(
+            shop_name="Alpha Visited",
+            location="Loc A",
+            qr_token="qr-alpha-1",
+            dsr_id=dsr1_id,
+            lat=23.8,
+            lng=90.4,
+            radius_m=150,
+        )
+        s2 = Shop(
+            shop_name="Alpha Missed",
+            location="Loc A2",
+            qr_token="qr-alpha-2",
+            dsr_id=dsr1_id,
+            lat=23.8,
+            lng=90.4,
+            radius_m=150,
+        )
+        s3 = Shop(
+            shop_name="Beta Missed",
+            location="Loc B",
+            qr_token="qr-beta-1",
+            dsr_id=dsr2_id,
+            lat=23.8,
+            lng=90.4,
+            radius_m=150,
+        )
+        db.session.add_all([s1, s2, s3])
+        db.session.flush()
+        db.session.add(
+            Visit(
+                client_visit_id="visit-summary-1",
+                employee_id=dsr1_id,
+                shop_id=s1.id,
+                visit_time=now_iso,
+                day_of_week="Thursday",
+                audio_filename="x.m4a",
+                duration_seconds=10,
+                flags="",
+                received_at=now_iso,
+            )
+        )
+        db.session.commit()
+
+    _login_admin(client, "primary@example.com")
+
+    # Daily Reports page keeps Download Report by Date, without summary or filter card
+    reports_html = client.get("/daily-reports").get_data(as_text=True)
+    assert "Download Report by Date" in reports_html
+    assert "summary-panel-daily" not in reports_html
+    assert "capsule-toggle" not in reports_html
+    assert ">Filter</button>" not in reports_html
+
+    # Dashboard shows All DSRs daily summary (2 unvisited shops: s2 + s3)
+    dash_all_html = client.get("/").get_data(as_text=True)
+    assert "Active DSRs" not in dash_all_html
+    assert "Today's Summary" in dash_all_html
+    assert "Showing aggregated totals for All DSRs." in dash_all_html
+    assert "capsule-toggle" in dash_all_html
+    assert "Visits Today" in dash_all_html
+    assert "Shops Not Visited This Week (2)" in dash_all_html
+    if local_today.day > 1:
+        assert '<div class="summary-label">Total Cash In</div><div class="summary-value">3500</div>' in dash_all_html
+
+    # Dashboard filtered by DSR Alpha + Monthly toggle mode (1 unvisited shop: s2)
+    dash_dsr1_html = client.get(f"/?employee_id={dsr1_id}&summary=monthly").get_data(as_text=True)
+    assert "Monthly Summary" in dash_dsr1_html
+    assert "Showing aggregated totals for DSR Alpha." in dash_dsr1_html
+    assert '<div class="summary-label">Total Cash In</div><div class="summary-value">1400</div>' in dash_dsr1_html
+    assert "Shops Not Visited This Week (1)" in dash_dsr1_html
+    assert '<div id="summary-panel-daily" class="summary-grid" hidden>' in dash_dsr1_html
+
+    # Date-range CSV download filtered to today and DSR Alpha
+    today_str = local_today.isoformat()
+    dl_resp = client.get(
+        f"/daily-reports/download?employee_id={dsr1_id}&date_from={today_str}&date_to={today_str}"
+    )
+    assert dl_resp.status_code == 200
+    assert dl_resp.mimetype == "text/csv"
+    csv_body = dl_resp.get_data(as_text=True)
+    assert "DSR Alpha" in csv_body
+    assert "DSR Beta" not in csv_body
+    if same_month_earlier != local_today:
+        assert len(csv_body.strip().splitlines()) == 2
+        assert ",1000.0," in csv_body
+        assert ",400.0," not in csv_body

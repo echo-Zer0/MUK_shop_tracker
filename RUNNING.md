@@ -81,7 +81,7 @@ npx react-native run-android
 
 The first build takes several minutes. When it finishes, the app opens on the phone.
 
-`src/config.ts` should have `API_BASE_URL = "http://localhost:5000"` (this works because of `adb reverse`).
+`src/config.ts` is configured for the hosted backend: `API_BASE_URL = "https://muk-rdh.duckdns.org"`.
 
 ## 5. Test the full flow
 

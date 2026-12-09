@@ -20,27 +20,15 @@
 </div>
 {% endif %}
 
-<div class="grid-cards">
-  <div class="card">
-    <div class="muted">Visits Today</div>
-    <div class="stat-value">{{ visits_today }}</div>
-  </div>
-  <div class="card">
-    <div class="muted">Visits This Week (Mon–Sun)</div>
-    <div class="stat-value">{{ visits_week }}</div>
-  </div>
-  <div class="card">
-    <div class="muted">Active DSRs</div>
-    <div class="stat-value">{{ active_employees }}</div>
-  </div>
-  <div class="card">
-    <div class="muted">Flagged Visits This Week</div>
-    <div class="stat-value">{{ flagged_week }}</div>
-  </div>
-</div>
+{% set summary_endpoint = 'admin.dashboard' %}
+{% set show_summary_dsr_filter = true %}
+{% include "_dsr_summary_card.html" %}
 
 <section class="card">
-  <h2>Shops Not Visited This Week ({{ missed_shops|length }})</h2>
+  <h2 class="missed-shops-heading">
+    <span>Shops Not Visited This Week ({{ missed_shops|length }})</span>
+    <span class="missed-shops-filter">· {{ selected_dsr_name }}</span>
+  </h2>
   {% if missed_shops %}
   <div class="table-wrap">
   <table>
