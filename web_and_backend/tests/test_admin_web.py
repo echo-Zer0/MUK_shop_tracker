@@ -803,12 +803,14 @@ def test_daily_reports_summary_toggle_dsr_filter_and_date_download(app, client):
 
     _login_admin(client, "primary@example.com")
 
-    # Daily Reports page keeps Download Report by Date, without summary or filter card
+    # Daily Reports page keeps one top download button and an auto-applied DSR filter.
     reports_html = client.get("/daily-reports").get_data(as_text=True)
-    assert "Download Report by Date" in reports_html
+    assert "Download CSV" in reports_html
+    assert "Download Report by Date" not in reports_html
+    assert 'onchange="this.form.submit()"' in reports_html
     assert "summary-panel-daily" not in reports_html
     assert "capsule-toggle" not in reports_html
-    assert ">Filter</button>" not in reports_html
+    assert ">Apply Filters</button>" in reports_html
 
     # Dashboard shows All DSRs daily summary (2 unvisited shops: s2 + s3)
     dash_all_html = client.get("/").get_data(as_text=True)

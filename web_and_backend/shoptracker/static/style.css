@@ -583,4 +583,19 @@ audio {
   .topbar, .no-print { display: none !important; }
   html, body { background: #fff !important; color: #000 !important; }
   .container { max-width: none; padding: 0; }
+  h1, h2, h3, p, td, th, a, .muted, .summary-label, .summary-value {
+    color: #000 !important;
+  }
+  .card, .summary-stat, table, th, td {
+    background: #fff !important;
+    border-color: #000 !important;
+    box-shadow: none !important;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  th, td {
+    border: 1px solid #000 !important;
+  }
 }
