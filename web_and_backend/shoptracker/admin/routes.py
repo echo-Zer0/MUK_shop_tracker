@@ -226,6 +226,15 @@ def get_missed_shops_for_week(tz_name: str, employee_id: int | None = None) -> l
     return query.order_by(Shop.shop_name.asc()).all()
 
 
+def _pending_reset_count_for_current_admin() -> int:
+    """Count pending reset requests not yet seen in this admin's session."""
+    seen_at = session.get("password_resets_seen_at")
+    query = PasswordResetRequest.query.filter_by(status="pending")
+    if seen_at:
+        query = query.filter(PasswordResetRequest.requested_at > str(seen_at))
+    return query.count()
+
+
 @admin_bp.get("/")
 @require_admin
 def dashboard():
@@ -248,7 +257,7 @@ def dashboard():
     if g.current_admin.is_primary:
         pending_admin_count = Admin.query.filter_by(status="pending").count()
 
-    pending_resets_count = PasswordResetRequest.query.filter_by(status="pending").count()
+    pending_resets_count = _pending_reset_count_for_current_admin()
 
     month_start, month_end = month_bounds_utc(tz_name)
     employees = Employee.query.order_by(Employee.name.asc()).all()
@@ -855,6 +864,9 @@ def password_resets_list():
         is_expired = req.status != "used" and now > parse_utc_iso(req.expires_at)
         display_status = "expired" if is_expired else req.status
         rows.append({"req": req, "display_status": display_status})
+    # Mark the currently displayed queue as seen. New requests have a later
+    # requested_at value and will make the dashboard notification reappear.
+    session["password_resets_seen_at"] = utc_now_iso()
     return render_template("password_resets.html", rows=rows)
 
 
@@ -968,7 +980,7 @@ def serve_recording(filename: str):
 @require_admin
 def settings():
     """Allow the logged-in admin to change their own password and access reset/admin queues."""
-    pending_resets_count = PasswordResetRequest.query.filter_by(status="pending").count()
+    pending_resets_count = _pending_reset_count_for_current_admin()
     pending_admins_count = (
         Admin.query.filter_by(status="pending").count()
         if g.current_admin.is_primary
