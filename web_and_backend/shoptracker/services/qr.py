@@ -35,18 +35,27 @@ def render_shop_qr_png(qr_token: str, shop_name: str, location: str = "") -> byt
     qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
 
     qr_w, qr_h = qr_img.size
-    padding_top = 42
+    padding_top = 58
     padding_bottom = 64
     canvas_w = max(qr_w, 360)
     canvas_h = padding_top + qr_h + padding_bottom
     canvas = Image.new("RGB", (canvas_w, canvas_h), "white")
 
     draw = ImageDraw.Draw(canvas)
-    header_font = _load_font(15)
-    header_text = "Thanks from MUK distribution house"
-    hbbox = draw.textbbox((0, 0), header_text, font=header_font)
-    header_w = hbbox[2] - hbbox[0]
-    draw.text(((canvas_w - header_w) // 2, 12), header_text, fill="black", font=header_font)
+    header_font = _load_font(13)
+    header_text = (
+        "Thanks from rocket distribution house manager,Shawon\n"
+        "phone : 01406-043301"
+    )
+    draw.multiline_text(
+        (canvas_w // 2, 7),
+        header_text,
+        fill="#0B4F71",
+        font=header_font,
+        anchor="ma",
+        align="center",
+        spacing=2,
+    )
 
     qr_x = (canvas_w - qr_w) // 2
     canvas.paste(qr_img, (qr_x, padding_top))
