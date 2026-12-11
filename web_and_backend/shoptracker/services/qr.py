@@ -43,7 +43,7 @@ def render_shop_qr_png(qr_token: str, shop_name: str, location: str = "") -> byt
     canvas = Image.new("RGB", (canvas_w, canvas_h), "white")
 
     draw = ImageDraw.Draw(canvas)
-    header_font = _load_font(15 * scale)
+    header_font = _load_font(13 * scale)
     header_text = (
         "Thanks from rocket distribution house manager\nShawon\n"
         "phone : 01772-200050"
