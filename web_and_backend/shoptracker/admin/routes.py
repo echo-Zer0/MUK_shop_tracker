@@ -5,6 +5,7 @@ from __future__ import annotations
 import secrets
 import time
 import csv
+from datetime import timedelta
 from io import BytesIO, StringIO
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from flask import (
     current_app,
     flash,
     g,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -41,12 +43,22 @@ from shoptracker.services.imports import (
     confirm_dsr_csv_import,
     preview_dsr_csv_import,
 )
+from shoptracker.services.finance import (
+    FinanceValidationError,
+    get_sheet_payload,
+    serialize_finance_history,
+    serialize_sheet_payload,
+    upsert_finance_sheet,
+)
 from shoptracker.services.qr import render_shop_qr_png
 from shoptracker.services.timeutil import (
     day_bounds_utc,
+    format_date_ddmmyyyy,
     format_local,
     local_date_range_to_utc,
+    local_today,
     month_bounds_utc,
+    parse_date_input,
     parse_utc_iso,
     utc_now,
     utc_now_iso,
@@ -622,6 +634,108 @@ def dsr_detail(emp_id: int):
     )
 
 
+@admin_bp.get("/finance-records")
+@require_admin
+def finance_records():
+    """Render a daily finance sheet for a selected date (defaults to today)."""
+    tz_name = current_app.config["TIMEZONE"]
+    raw_date = (request.args.get("date") or "").strip()
+    today = local_today(tz_name)
+    try:
+        selected_date = parse_date_input(raw_date) or today
+    except ValueError:
+        flash("Invalid date format; expected DD-MM-YYYY.", "error")
+        selected_date = today
+
+    sheet = get_sheet_payload(selected_date)
+    return render_template(
+        "finance_records.html",
+        sheet=sheet,
+        history=serialize_finance_history(),
+        date_input=sheet["date"],
+        previous_date=format_date_ddmmyyyy(selected_date - timedelta(days=1)),
+        next_date=format_date_ddmmyyyy(selected_date + timedelta(days=1)),
+        today_date=format_date_ddmmyyyy(today),
+    )
+
+
+@admin_bp.get("/finance-records/api/sheet")
+@require_admin
+def finance_sheet_api():
+    """Return a date's finance sheet (saved or carried-forward) as JSON."""
+    tz_name = current_app.config["TIMEZONE"]
+    raw_date = (request.args.get("date") or "").strip()
+    try:
+        target_date = parse_date_input(raw_date) or local_today(tz_name)
+    except ValueError as exc:
+        return (
+            jsonify(
+                {
+                    "error": {
+                        "code": "invalid_date",
+                        "message": str(exc),
+                    }
+                }
+            ),
+            400,
+        )
+    return jsonify({"sheet": get_sheet_payload(target_date)}), 200
+
+
+@admin_bp.get("/finance-records/api/history")
+@require_admin
+def finance_history_api():
+    """Return saved finance sheets newest-first with DD-MM-YYYY date labels."""
+    return jsonify({"history": serialize_finance_history()}), 200
+
+
+@admin_bp.post("/finance-records/api/save")
+@require_admin
+def finance_save_api():
+    """Upsert a date's finance sheet, recomputing every total server-side."""
+    tz_name = current_app.config["TIMEZONE"]
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return (
+            jsonify(
+                {
+                    "error": {
+                        "code": "invalid_input",
+                        "message": "Expected a JSON finance sheet payload.",
+                    }
+                }
+            ),
+            400,
+        )
+
+    try:
+        target_date = parse_date_input(data.get("date")) or local_today(tz_name)
+    except ValueError as exc:
+        return (
+            jsonify({"error": {"code": "invalid_date", "message": str(exc)}}),
+            400,
+        )
+
+    try:
+        sheet = upsert_finance_sheet(target_date, data)
+    except FinanceValidationError as exc:
+        db.session.rollback()
+        return (
+            jsonify({"error": {"code": "invalid_input", "message": str(exc)}}),
+            400,
+        )
+
+    return (
+        jsonify(
+            {
+                "sheet": serialize_sheet_payload(sheet, saved=True),
+                "history": serialize_finance_history(),
+            }
+        ),
+        200,
+    )
+
+
 def _dsr_report_filters():
     """Return the filtered DSR report query and selected filter values."""
     tz_name = current_app.config["TIMEZONE"]
@@ -633,22 +747,28 @@ def _dsr_report_filters():
     if employee_id:
         query = query.filter(DsrReport.employee_id == employee_id)
 
+    display_date_from = date_from
+    display_date_to = date_to
     if date_from or date_to:
         try:
             start_utc, end_utc = local_date_range_to_utc(
                 date_from or None, date_to or None, tz_name
             )
+            parsed_from = parse_date_input(date_from)
+            parsed_to = parse_date_input(date_to)
+            display_date_from = format_date_ddmmyyyy(parsed_from) if parsed_from else ""
+            display_date_to = format_date_ddmmyyyy(parsed_to) if parsed_to else ""
             if start_utc:
                 query = query.filter(DsrReport.submitted_at >= start_utc)
             if end_utc:
                 query = query.filter(DsrReport.submitted_at < end_utc)
         except ValueError:
-            flash("Invalid date filter format; expected YYYY-MM-DD.", "error")
+            flash("Invalid date filter format; expected DD-MM-YYYY.", "error")
 
     return query, {
         "employee_id": employee_id,
-        "date_from": date_from,
-        "date_to": date_to,
+        "date_from": display_date_from,
+        "date_to": display_date_to,
     }
 
 
@@ -761,7 +881,7 @@ def daily_reports_download():
     for report in reports:
         writer.writerow(
             [
-                format_local(report.submitted_at, tz_name, "%Y-%m-%d %H:%M:%S"),
+                format_local(report.submitted_at, tz_name, "%d-%m-%Y %H:%M:%S"),
                 report.employee.name,
                 report.employee.phone or "",
                 report.route_name or report.employee.route_name or "",
@@ -929,17 +1049,23 @@ def visits_list():
     if day_of_week:
         query = query.filter(Visit.day_of_week == day_of_week)
 
+    display_date_from = date_from
+    display_date_to = date_to
     if date_from or date_to:
         try:
             start_utc, end_utc = local_date_range_to_utc(
                 date_from or None, date_to or None, tz_name
             )
+            parsed_from = parse_date_input(date_from)
+            parsed_to = parse_date_input(date_to)
+            display_date_from = format_date_ddmmyyyy(parsed_from) if parsed_from else ""
+            display_date_to = format_date_ddmmyyyy(parsed_to) if parsed_to else ""
             if start_utc:
                 query = query.filter(Visit.visit_time >= start_utc)
             if end_utc:
                 query = query.filter(Visit.visit_time < end_utc)
         except ValueError:
-            flash("Invalid date filter format; expected YYYY-MM-DD.", "error")
+            flash("Invalid date filter format; expected DD-MM-YYYY.", "error")
 
     pagination = query.order_by(Visit.visit_time.desc(), Visit.id.desc()).paginate(
         page=page, per_page=50, error_out=False
@@ -958,8 +1084,8 @@ def visits_list():
         filters={
             "shop_id": shop_id,
             "employee_id": employee_id,
-            "date_from": date_from,
-            "date_to": date_to,
+            "date_from": display_date_from,
+            "date_to": display_date_to,
             "day_of_week": day_of_week,
         },
     )

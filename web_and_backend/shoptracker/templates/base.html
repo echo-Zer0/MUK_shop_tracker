@@ -21,6 +21,7 @@
         <a href="{{ url_for('admin.shops_list') }}" class="{% if request.endpoint and request.endpoint.startswith('admin.shop') %}active{% endif %}">Shops</a>
         <a href="{{ url_for('admin.employees_list') }}" class="{% if request.endpoint and (request.endpoint.startswith('admin.employee') or request.endpoint.startswith('admin.dsr')) %}active{% endif %}">DSRs</a>
         <a href="{{ url_for('admin.daily_reports') }}" class="{% if request.endpoint and request.endpoint.startswith('admin.daily_reports') %}active{% endif %}">Daily Reports</a>
+        <a href="{{ url_for('admin.finance_records') }}" class="{% if request.endpoint and request.endpoint.startswith('admin.finance_') %}active{% endif %}">Finance Records</a>
         <a href="{{ url_for('admin.settings') }}" class="{% if request.endpoint and (request.endpoint == 'admin.settings' or request.endpoint.startswith('admin.password_reset') or request.endpoint.startswith('admin.admin')) %}active{% endif %}">Settings</a>
         <form method="post" action="{{ url_for('admin.logout') }}" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -44,5 +45,7 @@
 
     {% block content %}{% endblock %}
   </main>
+  <script src="{{ url_for('static', filename='date-format.js') }}"></script>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

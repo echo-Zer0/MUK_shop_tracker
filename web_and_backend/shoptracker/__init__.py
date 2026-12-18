@@ -10,7 +10,12 @@ from shoptracker.cli import register_cli_commands
 from shoptracker.config import Config
 from shoptracker.extensions import csrf, db, limiter, migrate
 from shoptracker.services.admins import get_current_admin
-from shoptracker.services.timeutil import format_local, local_date_str, local_time_str
+from shoptracker.services.timeutil import (
+    format_date_ddmmyyyy,
+    format_local,
+    local_date_str,
+    local_time_str,
+)
 
 
 def create_app(test_config: dict | None = None) -> Flask:
@@ -60,6 +65,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             "app_timezone": tz_name,
             "view_functions": app.view_functions,
             "format_local": lambda iso, fmt="%d-%m-%Y %I:%M %p": format_local(iso, tz_name, fmt),
+            "format_date": format_date_ddmmyyyy,
             "local_date": lambda iso: local_date_str(iso, tz_name),
             "local_time": lambda iso: local_time_str(iso, tz_name),
             "fmt_num": lambda n: str(int(n)) if float(n).is_integer() else f"{float(n):.2f}",

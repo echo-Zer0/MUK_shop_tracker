@@ -2,8 +2,54 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
+
+DATE_DISPLAY_FORMAT = "%d-%m-%Y"
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_DMY_DATE_RE = re.compile(r"^\d{2}-\d{2}-\d{4}$")
+
+
+def parse_date_input(value: date | datetime | str | None) -> date | None:
+    """Parse DD-MM-YYYY (or ISO YYYY-MM-DD fallback) into a date object.
+
+    Returns None for blank input. Raises ValueError for malformed or ambiguous
+    values (including MM/DD/YYYY) so dates are never guessed.
+    """
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if not isinstance(value, str):
+        raise ValueError("Invalid date value; expected DD-MM-YYYY.")
+    raw = value.strip()
+    if not raw:
+        return None
+    if _DMY_DATE_RE.match(raw):
+        try:
+            return datetime.strptime(raw, DATE_DISPLAY_FORMAT).date()
+        except ValueError as exc:
+            raise ValueError("Invalid date; expected DD-MM-YYYY.") from exc
+    if _ISO_DATE_RE.match(raw):
+        try:
+            return date.fromisoformat(raw)
+        except ValueError as exc:
+            raise ValueError("Invalid date; expected DD-MM-YYYY.") from exc
+    raise ValueError("Invalid date format; expected DD-MM-YYYY.")
+
+
+def format_date_ddmmyyyy(value: date | datetime | str | None) -> str:
+    """Format a date value as DD-MM-YYYY (empty string for blank input)."""
+    parsed = parse_date_input(value)
+    return parsed.strftime(DATE_DISPLAY_FORMAT) if parsed else ""
+
+
+def local_today(tz_name: str, ref_utc: datetime | None = None) -> date:
+    """Return the current calendar date in the configured timezone."""
+    return (ref_utc or utc_now()).astimezone(ZoneInfo(tz_name)).date()
 
 
 def utc_now() -> datetime:
@@ -104,16 +150,17 @@ def month_bounds_utc(tz_name: str, ref_utc: datetime | None = None) -> tuple[str
 def local_date_range_to_utc(
     start_date_str: str | None, end_date_str: str | None, tz_name: str
 ) -> tuple[str | None, str | None]:
-    """Convert optional YYYY-MM-DD local date filters into UTC ISO bounds [start, end)."""
+    """Convert optional DD-MM-YYYY (or ISO fallback) local filters into UTC bounds [start, end)."""
     tz = ZoneInfo(tz_name)
     start_iso = None
     end_iso = None
-    if start_date_str:
-        d_start = date.fromisoformat(start_date_str)
+    d_start = parse_date_input(start_date_str)
+    d_end_filter = parse_date_input(end_date_str)
+    if d_start:
         start_local = datetime.combine(d_start, time.min, tzinfo=tz)
         start_iso = to_utc_iso(start_local)
-    if end_date_str:
-        d_end = date.fromisoformat(end_date_str) + timedelta(days=1)
+    if d_end_filter:
+        d_end = d_end_filter + timedelta(days=1)
         end_local = datetime.combine(d_end, time.min, tzinfo=tz)
         end_iso = to_utc_iso(end_local)
     return start_iso, end_iso

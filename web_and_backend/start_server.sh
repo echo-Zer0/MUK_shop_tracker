@@ -44,7 +44,7 @@ trap cleanup EXIT
 
 echo ""
 echo "============================================================"
-echo "MUK Shop Tracker backend startup: $(date '+%Y-%m-%d %H:%M:%S %Z')"
+echo "MUK Shop Tracker backend startup: $(date '+%d-%m-%Y %H:%M:%S %Z')"
 echo "============================================================"
 
 if ! command -v python3 >/dev/null 2>&1; then

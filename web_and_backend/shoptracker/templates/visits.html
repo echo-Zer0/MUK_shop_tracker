@@ -28,12 +28,12 @@
       </select>
     </div>
     <div>
-      <label for="date_from">Date From</label>
-      <input id="date_from" name="date_from" type="date" value="{{ filters.date_from }}">
+      <label for="date_from">Date From (DD-MM-YYYY)</label>
+      <input id="date_from" name="date_from" type="text" inputmode="numeric" maxlength="10" placeholder="DD-MM-YYYY" pattern="\d{2}-\d{2}-\d{4}" value="{{ filters.date_from }}">
     </div>
     <div>
-      <label for="date_to">Date To</label>
-      <input id="date_to" name="date_to" type="date" value="{{ filters.date_to }}">
+      <label for="date_to">Date To (DD-MM-YYYY)</label>
+      <input id="date_to" name="date_to" type="text" inputmode="numeric" maxlength="10" placeholder="DD-MM-YYYY" pattern="\d{2}-\d{2}-\d{4}" value="{{ filters.date_to }}">
     </div>
     <div>
       <label for="day_of_week">Day of Week</label>

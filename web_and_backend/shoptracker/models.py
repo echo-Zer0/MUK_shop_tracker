@@ -165,3 +165,57 @@ class PendingImport(db.Model):
     admin_id = db.Column(db.Integer, db.ForeignKey("admins.id"), nullable=False, index=True)
     payload_json = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.String(40), nullable=False, default=utc_now_iso)
+
+
+class FinanceSheet(db.Model):
+    """Daily finance sheet keyed by calendar date (stored as canonical ISO date)."""
+
+    __tablename__ = "finance_sheets"
+
+    id = db.Column(db.Integer, primary_key=True)
+    sheet_date = db.Column(db.Date, nullable=False, unique=True, index=True)
+    previous_mother_balance = db.Column(db.Float, nullable=False, default=0.0)
+    previous_cash = db.Column(db.Float, nullable=False, default=0.0)
+    created_at = db.Column(db.String(40), nullable=False, default=utc_now_iso)
+    updated_at = db.Column(db.String(40), nullable=False, default=utc_now_iso)
+
+    entries = db.relationship(
+        "FinanceSheetEntry",
+        back_populates="sheet",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+
+
+class FinanceSheetEntry(db.Model):
+    """Per-DSR balance and transaction line items for a daily finance sheet."""
+
+    __tablename__ = "finance_sheet_entries"
+    __table_args__ = (
+        db.UniqueConstraint(
+            "sheet_id", "employee_id", name="uq_finance_entry_sheet_employee"
+        ),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    sheet_id = db.Column(
+        db.Integer, db.ForeignKey("finance_sheets.id"), nullable=False, index=True
+    )
+    employee_id = db.Column(
+        db.Integer, db.ForeignKey("employees.id"), nullable=False, index=True
+    )
+    dsr_name = db.Column(db.String(255), nullable=True)
+    previous = db.Column(db.Float, nullable=False, default=0.0)
+    given_1_bl = db.Column(db.Float, nullable=False, default=0.0)
+    receive_2_cash = db.Column(db.Float, nullable=False, default=0.0)
+    receive_3_bl = db.Column(db.Float, nullable=False, default=0.0)
+    receive_4_bl = db.Column(db.Float, nullable=False, default=0.0)
+    receive_5_bl = db.Column(db.Float, nullable=False, default=0.0)
+    given_by_bank = db.Column(db.Float, nullable=False, default=0.0)
+    given_by_crm = db.Column(db.Float, nullable=False, default=0.0)
+    given_by_cash = db.Column(db.Float, nullable=False, default=0.0)
+
+    sheet = db.relationship("FinanceSheet", back_populates="entries")
+    employee = db.relationship(
+        "Employee", backref=db.backref("finance_entries", lazy=True)
+    )
