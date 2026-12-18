@@ -1,0 +1,626 @@
+{% extends "base.html" %}
+{% block title %}Finance Records - Shop Visit Tracker{% endblock %}
+{% block content %}
+<div class="actions-row no-print" style="justify-content: space-between; margin-bottom: 1rem;">
+  <div>
+    <h1 style="margin: 0;">Finance Records</h1>
+    <p class="muted" style="margin: 0.25rem 0 0;">
+      Daily DSR finance sheet · Dates use DD-MM-YYYY
+    </p>
+  </div>
+  <div class="actions-row finance-date-links">
+    <a class="btn btn-sm finance-date-link" href="{{ url_for('admin.finance_records', date=previous_date) }}">&larr; {{ previous_date }}</a>
+    <a class="btn btn-sm finance-date-link" href="{{ url_for('admin.finance_records', date=today_date) }}">Today ({{ today_date }})</a>
+    <a class="btn btn-sm finance-date-link" href="{{ url_for('admin.finance_records', date=next_date) }}">{{ next_date }} &rarr;</a>
+  </div>
+</div>
+
+<section class="card no-print finance-controls">
+  <form method="get" action="{{ url_for('admin.finance_records') }}" id="finance-date-form" class="finance-date-form">
+    <div>
+      <label for="finance-date">Sheet Date (DD-MM-YYYY)</label>
+      <input id="finance-date" name="date" type="text" inputmode="numeric" maxlength="10" placeholder="DD-MM-YYYY" pattern="\d{2}-\d{2}-\d{4}" value="{{ date_input }}" required>
+    </div>
+    <button type="submit" class="btn">Open Date</button>
+  </form>
+  <div class="finance-save-bar">
+    <div>
+      <span id="finance-sheet-source" class="muted">
+        {% if sheet.saved %}
+          Saved record for {{ sheet.date }}.
+        {% elif sheet.carried_from %}
+          New sheet carried forward from {{ sheet.carried_from }}.
+        {% else %}
+          New sheet — no previous saved record to carry forward.
+        {% endif %}
+      </span>
+      <span id="finance-dirty-indicator" class="badge badge-warn" hidden>Unsaved changes</span>
+    </div>
+    <div class="actions-row">
+      <span id="finance-save-status" class="finance-status" aria-live="polite">
+        {% if sheet.saved %}Saved{% else %}Not saved yet{% endif %}
+      </span>
+      <button type="button" id="finance-save-btn" class="btn btn-primary finance-save-btn">Save Record</button>
+    </div>
+  </div>
+</section>
+
+<div class="finance-layout">
+  <section class="card finance-main">
+    <div class="finance-sheet-heading">
+      <h2 style="margin: 0;">Daily Sheet — <span id="finance-sheet-date">{{ sheet.date }}</span></h2>
+      <p class="muted" style="margin: 0.25rem 0 0;">
+        Calculated cells are read-only and update automatically as you type.
+      </p>
+    </div>
+
+    <input type="hidden" id="finance-csrf" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="table-wrap">
+      <table class="finance-table finance-top-table">
+        <tbody>
+          <tr class="finance-top-row">
+            <th scope="row" class="finance-row-label">Previous Mother Balance</th>
+            <td colspan="{{ sheet.entries|length if sheet.entries else 1 }}">
+              <input
+                class="finance-input finance-top-input"
+                data-sheet-field="previous_mother_balance"
+                inputmode="decimal"
+                autocomplete="off"
+                aria-label="Previous Mother Balance"
+                value="{{ fmt_num(sheet.previous_mother_balance) }}"
+              >
+            </td>
+          </tr>
+          <tr class="finance-top-row">
+            <th scope="row" class="finance-row-label">Previous Cash</th>
+            <td colspan="{{ sheet.entries|length if sheet.entries else 1 }}">
+              <input
+                class="finance-input finance-top-input"
+                data-sheet-field="previous_cash"
+                inputmode="decimal"
+                autocomplete="off"
+                aria-label="Previous Cash"
+                value="{{ fmt_num(sheet.previous_cash) }}"
+              >
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="table-wrap">
+      <table class="finance-table finance-entry-table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            {% for entry in sheet.entries %}
+            <th>{{ entry.dsr_name }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% set receive_rows = [
+            ('previous', 'Previous'),
+            ('given_1_bl', 'Given 1 (BL)'),
+            ('receive_2_cash', 'Receive 2 (Cash)'),
+            ('receive_3_bl', 'Receive 3 (BL)'),
+            ('receive_4_bl', 'Receive 4 (BL)'),
+            ('receive_5_bl', 'Receive 5 (BL)'),
+          ] %}
+          {% for field, label in receive_rows %}
+          <tr>
+            <th scope="row" class="finance-row-label">{{ label }}</th>
+            {% for entry in sheet.entries %}
+            <td>
+              <input
+                class="finance-input"
+                data-employee-id="{{ entry.employee_id }}"
+                data-field="{{ field }}"
+                inputmode="decimal"
+                autocomplete="off"
+                aria-label="{{ entry.dsr_name }} {{ label }}"
+                value="{{ fmt_num(entry[field]) }}"
+              >
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+          <tr class="calc-row">
+            <th scope="row" class="finance-row-label">Total Receive</th>
+            {% for entry in sheet.entries %}
+            <td class="calc-cell" data-employee-id="{{ entry.employee_id }}" data-calc="total_receive">{{ fmt_num(entry.total_receive) }}</td>
+            {% endfor %}
+          </tr>
+
+          <tr class="finance-spacer-row"><td colspan="{{ sheet.entries|length + 1 }}"></td></tr>
+
+          {% set given_rows = [
+            ('given_by_bank', 'Given by Bank'),
+            ('given_by_crm', 'Given by CRM'),
+            ('given_by_cash', 'Given by Cash'),
+          ] %}
+          {% for field, label in given_rows %}
+          <tr>
+            <th scope="row" class="finance-row-label">{{ label }}</th>
+            {% for entry in sheet.entries %}
+            <td>
+              <input
+                class="finance-input"
+                data-employee-id="{{ entry.employee_id }}"
+                data-field="{{ field }}"
+                inputmode="decimal"
+                autocomplete="off"
+                aria-label="{{ entry.dsr_name }} {{ label }}"
+                value="{{ fmt_num(entry[field]) }}"
+              >
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+          <tr class="calc-row">
+            <th scope="row" class="finance-row-label">Total Given</th>
+            {% for entry in sheet.entries %}
+            <td class="calc-cell" data-employee-id="{{ entry.employee_id }}" data-calc="total_given">{{ fmt_num(entry.total_given) }}</td>
+            {% endfor %}
+          </tr>
+
+          <tr class="finance-spacer-row"><td colspan="{{ sheet.entries|length + 1 }}"></td></tr>
+
+          <tr class="calc-row finance-difference-row">
+            <th scope="row" class="finance-row-label">Difference</th>
+            {% for entry in sheet.entries %}
+            <td class="calc-cell{% if entry.difference < 0 %} negative{% endif %}" data-employee-id="{{ entry.employee_id }}" data-calc="difference">{{ fmt_num(entry.difference) }}</td>
+            {% endfor %}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    {% if not sheet.entries %}
+    <p class="muted">No active DSRs yet. Add or activate DSRs to enter per-DSR amounts.</p>
+    {% endif %}
+
+    <div class="finance-summary-grid">
+      <div class="finance-summary-card">
+        <div class="finance-summary-label">DSR Due</div>
+        <div class="finance-summary-value calc-cell" data-sheet-total="dsr_due">{{ fmt_num(sheet.totals.dsr_due) }}</div>
+      </div>
+      <div class="finance-summary-card">
+        <div class="finance-summary-label">Total Mother</div>
+        <div class="finance-summary-value calc-cell" data-sheet-total="total_mother">{{ fmt_num(sheet.totals.total_mother) }}</div>
+      </div>
+      <div class="finance-summary-card finance-remaining-card" id="finance-remaining-card">
+        <div class="finance-summary-label">Remaining Mother Balance</div>
+        <div class="finance-summary-value calc-cell{% if sheet.totals.remaining_mother_balance < 0 %} negative{% endif %}" data-sheet-total="remaining_mother_balance">{{ fmt_num(sheet.totals.remaining_mother_balance) }}</div>
+        <div class="finance-summary-note">Previous Mother Balance &minus; all BL rows</div>
+      </div>
+      <div class="finance-summary-card">
+        <div class="finance-summary-label">Total CRM</div>
+        <div class="finance-summary-value calc-cell" data-sheet-total="total_crm">{{ fmt_num(sheet.totals.total_crm) }}</div>
+      </div>
+      <div class="finance-summary-card">
+        <div class="finance-summary-label">Total Cash</div>
+        <div class="finance-summary-value calc-cell" data-sheet-total="total_cash">{{ fmt_num(sheet.totals.total_cash) }}</div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="card finance-history-card no-print">
+    <h2>History</h2>
+    <p class="muted" style="margin-top: 0;">Saved sheets, newest first.</p>
+    <ul id="finance-history-list" class="finance-history-list">
+      {% for row in history %}
+      <li>
+        <a href="{{ url_for('admin.finance_records', date=row.date) }}" class="{% if row.date == sheet.date %}active{% endif %}" data-history-date="{{ row.date }}">
+          <span class="finance-history-date">{{ row.date }}</span>
+          <span class="finance-history-meta">Mother {{ fmt_num(row.total_mother) }} · Cash {{ fmt_num(row.total_cash) }}</span>
+        </a>
+      </li>
+      {% else %}
+      <li class="muted">No saved finance records yet.</li>
+      {% endfor %}
+    </ul>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.FINANCE_INIT = {{ sheet | tojson }};
+  window.FINANCE_HISTORY = {{ history | tojson }};
+  window.FINANCE_CONFIG = {
+    sheetUrl: {{ url_for('admin.finance_sheet_api') | tojson }},
+    historyUrl: {{ url_for('admin.finance_history_api') | tojson }},
+    saveUrl: {{ url_for('admin.finance_save_api') | tojson }},
+    pageUrl: {{ url_for('admin.finance_records') | tojson }},
+    csrfToken: {{ csrf_token() | tojson }}
+  };
+</script>
+<script>
+  (function () {
+    'use strict';
+
+    var dateHelpers = window.ShopTrackerDate;
+    var initial = window.FINANCE_INIT;
+    var config = window.FINANCE_CONFIG;
+    var dirty = false;
+    var saving = false;
+
+    var FIELDS = [
+      'previous',
+      'given_1_bl',
+      'receive_2_cash',
+      'receive_3_bl',
+      'receive_4_bl',
+      'receive_5_bl',
+      'given_by_bank',
+      'given_by_crm',
+      'given_by_cash'
+    ];
+    var BL_FIELDS = ['given_1_bl', 'receive_3_bl', 'receive_4_bl', 'receive_5_bl'];
+    var RECEIVE_FIELDS = [
+      'previous',
+      'given_1_bl',
+      'receive_2_cash',
+      'receive_3_bl',
+      'receive_4_bl',
+      'receive_5_bl'
+    ];
+    var GIVEN_FIELDS = ['given_by_bank', 'given_by_crm', 'given_by_cash'];
+
+    function toNumber(raw) {
+      if (raw === null || raw === undefined) {
+        return 0;
+      }
+      var text = String(raw).trim();
+      if (!text) {
+        return 0;
+      }
+      var num = Number(text);
+      return Number.isFinite(num) ? num : 0;
+    }
+
+    function round2(n) {
+      return Math.round((n + Number.EPSILON) * 100) / 100;
+    }
+
+    function formatNumber(n) {
+      if (!Number.isFinite(n)) {
+        return '0';
+      }
+      var rounded = round2(n);
+      if (Object.is(rounded, -0)) {
+        rounded = 0;
+      }
+      return String(rounded);
+    }
+
+    function sumBy(items, key) {
+      return round2(
+        items.reduce(function (total, item) {
+          return total + toNumber(item[key]);
+        }, 0)
+      );
+    }
+
+    function readSheetField(field) {
+      var input = document.querySelector('[data-sheet-field="' + field + '"]');
+      return input ? toNumber(input.value) : 0;
+    }
+
+    function collectEntries() {
+      var byId = {};
+      (initial.entries || []).forEach(function (entry) {
+        var item = {employee_id: entry.employee_id};
+        FIELDS.forEach(function (field) {
+          item[field] = 0;
+        });
+        byId[String(entry.employee_id)] = item;
+      });
+
+      document.querySelectorAll('[data-employee-id][data-field]').forEach(function (input) {
+        var id = String(input.getAttribute('data-employee-id'));
+        if (!byId[id]) {
+          byId[id] = {employee_id: Number(id)};
+          FIELDS.forEach(function (field) {
+            byId[id][field] = 0;
+          });
+        }
+        byId[id][input.getAttribute('data-field')] = toNumber(input.value);
+      });
+
+      return Object.keys(byId).map(function (id) {
+        return byId[id];
+      });
+    }
+
+    function computeSheet() {
+      var previousMother = readSheetField('previous_mother_balance');
+      var previousCash = readSheetField('previous_cash');
+
+      var entries = collectEntries().map(function (entry) {
+        var totalReceive = round2(
+          RECEIVE_FIELDS.reduce(function (total, field) {
+            return total + toNumber(entry[field]);
+          }, 0)
+        );
+        var totalGiven = round2(
+          GIVEN_FIELDS.reduce(function (total, field) {
+            return total + toNumber(entry[field]);
+          }, 0)
+        );
+        var blTotal = round2(
+          BL_FIELDS.reduce(function (total, field) {
+            return total + toNumber(entry[field]);
+          }, 0)
+        );
+        var result = {
+          employee_id: entry.employee_id,
+          total_receive: totalReceive,
+          total_given: totalGiven,
+          difference: round2(totalReceive - totalGiven),
+          bl_total: blTotal
+        };
+        FIELDS.forEach(function (field) {
+          result[field] = toNumber(entry[field]);
+        });
+        return result;
+      });
+
+      var totalBl = round2(
+        entries.reduce(function (total, entry) {
+          return total + entry.bl_total;
+        }, 0)
+      );
+
+      return {
+        previous_mother_balance: previousMother,
+        previous_cash: previousCash,
+        entries: entries,
+        totals: {
+          total_receive: sumBy(entries, 'total_receive'),
+          total_given: sumBy(entries, 'total_given'),
+          dsr_due: sumBy(entries, 'difference'),
+          total_mother: round2(previousMother + sumBy(entries, 'given_by_bank')),
+          total_crm: sumBy(entries, 'given_by_crm'),
+          total_cash: round2(previousCash + sumBy(entries, 'given_by_cash')),
+          remaining_mother_balance: round2(previousMother - totalBl)
+        }
+      };
+    }
+
+    function applyComputed() {
+      var computed = computeSheet();
+      computed.entries.forEach(function (entry) {
+        ['total_receive', 'total_given', 'difference'].forEach(function (key) {
+          var cell = document.querySelector(
+            '[data-calc="' + key + '"][data-employee-id="' + entry.employee_id + '"]'
+          );
+          if (!cell) {
+            return;
+          }
+          cell.textContent = formatNumber(entry[key]);
+          cell.classList.toggle('negative', entry[key] < 0);
+        });
+      });
+
+      Object.keys(computed.totals).forEach(function (key) {
+        var value = computed.totals[key];
+        document.querySelectorAll('[data-sheet-total="' + key + '"]').forEach(function (el) {
+          el.textContent = formatNumber(value);
+          el.classList.toggle('negative', value < 0);
+        });
+      });
+
+      var remainingCard = document.getElementById('finance-remaining-card');
+      if (remainingCard) {
+        remainingCard.classList.toggle(
+          'negative-card',
+          computed.totals.remaining_mother_balance < 0
+        );
+      }
+      return computed;
+    }
+
+    function setStatus(text, state) {
+      var el = document.getElementById('finance-save-status');
+      if (!el) {
+        return;
+      }
+      el.textContent = text;
+      el.setAttribute('data-state', state || '');
+    }
+
+    function setDirty(value) {
+      dirty = Boolean(value);
+      var indicator = document.getElementById('finance-dirty-indicator');
+      if (indicator) {
+        indicator.hidden = !dirty;
+      }
+    }
+
+    function confirmDiscard() {
+      if (!dirty) {
+        return true;
+      }
+      return window.confirm(
+        'You have unsaved changes on this finance sheet. Leave without saving?'
+      );
+    }
+
+    function renderHistory(rows) {
+      var list = document.getElementById('finance-history-list');
+      if (!list) {
+        return;
+      }
+      list.textContent = '';
+      if (!rows || !rows.length) {
+        var empty = document.createElement('li');
+        empty.className = 'muted';
+        empty.textContent = 'No saved finance records yet.';
+        list.appendChild(empty);
+        return;
+      }
+      rows.forEach(function (row) {
+        var item = document.createElement('li');
+        var link = document.createElement('a');
+        link.href = config.pageUrl + '?date=' + encodeURIComponent(row.date);
+        link.setAttribute('data-history-date', row.date);
+        if (row.date === initial.date) {
+          link.classList.add('active');
+        }
+        var dateSpan = document.createElement('span');
+        dateSpan.className = 'finance-history-date';
+        dateSpan.textContent = row.date;
+        var metaSpan = document.createElement('span');
+        metaSpan.className = 'finance-history-meta';
+        metaSpan.textContent =
+          'Mother ' + formatNumber(row.total_mother) + ' · Cash ' + formatNumber(row.total_cash);
+        link.appendChild(dateSpan);
+        link.appendChild(metaSpan);
+        item.appendChild(link);
+        list.appendChild(item);
+      });
+    }
+
+    function buildSavePayload(computed) {
+      return {
+        date: initial.date,
+        previous_mother_balance: computed.previous_mother_balance,
+        previous_cash: computed.previous_cash,
+        entries: computed.entries.map(function (entry) {
+          return {
+            employee_id: entry.employee_id,
+            previous: entry.previous,
+            given_1_bl: entry.given_1_bl,
+            receive_2_cash: entry.receive_2_cash,
+            receive_3_bl: entry.receive_3_bl,
+            receive_4_bl: entry.receive_4_bl,
+            receive_5_bl: entry.receive_5_bl,
+            given_by_bank: entry.given_by_bank,
+            given_by_crm: entry.given_by_crm,
+            given_by_cash: entry.given_by_cash
+          };
+        })
+      };
+    }
+
+    function saveSheet() {
+      if (saving) {
+        return;
+      }
+      var saveBtn = document.getElementById('finance-save-btn');
+      var computed = applyComputed();
+      var payload = buildSavePayload(computed);
+      saving = true;
+      if (saveBtn) {
+        saveBtn.disabled = true;
+      }
+      setStatus('Saving...', 'saving');
+
+      fetch(config.saveUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-CSRFToken': config.csrfToken
+        },
+        body: JSON.stringify(payload),
+        credentials: 'same-origin'
+      })
+        .then(function (response) {
+          return response.json().catch(function () {
+            return {};
+          }).then(function (body) {
+            if (!response.ok) {
+              var message =
+                body && body.error && body.error.message
+                  ? body.error.message
+                  : 'Save failed.';
+              throw new Error(message);
+            }
+            return body;
+          });
+        })
+        .then(function (body) {
+          if (body.sheet) {
+            initial.date = body.sheet.date;
+            initial.iso_date = body.sheet.iso_date;
+            initial.saved = true;
+            initial.updated_at = body.sheet.updated_at;
+          }
+          renderHistory(body.history || []);
+          setDirty(false);
+          setStatus('Saved successfully', 'saved');
+          var source = document.getElementById('finance-sheet-source');
+          if (source) {
+            source.textContent = 'Saved record for ' + initial.date + '.';
+          }
+        })
+        .catch(function (err) {
+          setStatus('Save failed: ' + (err && err.message ? err.message : 'Unknown error'), 'error');
+        })
+        .finally(function () {
+          saving = false;
+          if (saveBtn) {
+            saveBtn.disabled = false;
+          }
+        });
+    }
+
+    document.addEventListener('input', function (event) {
+      if (!event.target || !event.target.classList.contains('finance-input')) {
+        return;
+      }
+      applyComputed();
+      setDirty(true);
+      setStatus('Unsaved changes', 'dirty');
+    });
+
+    document.addEventListener('click', function (event) {
+      var target = event.target;
+      if (!target || typeof target.closest !== 'function') {
+        return;
+      }
+      var link = target.closest('.finance-date-link, #finance-history-list a');
+      if (link && !confirmDiscard()) {
+        event.preventDefault();
+      }
+    });
+
+    var dateForm = document.getElementById('finance-date-form');
+    if (dateForm) {
+      dateForm.addEventListener('submit', function (event) {
+        var dateInput = document.getElementById('finance-date');
+        if (!dateInput || !dateHelpers.parseDDMMYYYY(dateInput.value)) {
+          event.preventDefault();
+          window.alert('Enter a valid date in DD-MM-YYYY format (for example 18-12-2026).');
+          if (dateInput) {
+            dateInput.focus();
+          }
+          return;
+        }
+        if (!confirmDiscard()) {
+          event.preventDefault();
+        }
+      });
+    }
+
+    window.addEventListener('beforeunload', function (event) {
+      if (!dirty) {
+        return;
+      }
+      event.preventDefault();
+      event.returnValue = '';
+    });
+
+    var saveBtn = document.getElementById('finance-save-btn');
+    if (saveBtn) {
+      saveBtn.addEventListener('click', saveSheet);
+    }
+
+    applyComputed();
+  })();
+</script>
+{% endblock %}
