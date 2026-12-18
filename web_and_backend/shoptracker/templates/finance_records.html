@@ -95,50 +95,19 @@
           <tr>
             <th>Name</th>
             {% for entry in sheet.entries %}
-            <th>{{ entry.dsr_name }}</th>
+            <th>{{ entry.column_label }}</th>
             {% endfor %}
           </tr>
         </thead>
         <tbody>
-          {% set receive_rows = [
+          {% set given_rows = [
             ('previous', 'Previous'),
             ('given_1_bl', 'Given 1 (BL)'),
-            ('receive_2_cash', 'Receive 2 (Cash)'),
-            ('receive_3_bl', 'Receive 3 (BL)'),
-            ('receive_4_bl', 'Receive 4 (BL)'),
-            ('receive_5_bl', 'Receive 5 (BL)'),
-          ] %}
-          {% for field, label in receive_rows %}
-          <tr>
-            <th scope="row" class="finance-row-label">{{ label }}</th>
-            {% for entry in sheet.entries %}
-            <td>
-              <input
-                class="finance-input"
-                data-employee-id="{{ entry.employee_id }}"
-                data-field="{{ field }}"
-                inputmode="decimal"
-                autocomplete="off"
-                aria-label="{{ entry.dsr_name }} {{ label }}"
-                value="{{ fmt_num(entry[field]) }}"
-              >
-            </td>
-            {% endfor %}
-          </tr>
-          {% endfor %}
-          <tr class="calc-row">
-            <th scope="row" class="finance-row-label">Total Receive</th>
-            {% for entry in sheet.entries %}
-            <td class="calc-cell" data-employee-id="{{ entry.employee_id }}" data-calc="total_receive">{{ fmt_num(entry.total_receive) }}</td>
-            {% endfor %}
-          </tr>
-
-          <tr class="finance-spacer-row"><td colspan="{{ sheet.entries|length + 1 }}"></td></tr>
-
-          {% set given_rows = [
-            ('given_by_bank', 'Given by Bank'),
-            ('given_by_crm', 'Given by CRM'),
-            ('given_by_cash', 'Given by Cash'),
+            ('given_2_cash', 'Given 2 (Cash)'),
+            ('given_3_bl', 'Given 3 (BL)'),
+            ('given_4_bl', 'Given 4 (BL)'),
+            ('given_5_bl', 'Given 5 (BL)'),
+            ('given_6_bl', 'Given 6 (BL)'),
           ] %}
           {% for field, label in given_rows %}
           <tr>
@@ -147,7 +116,7 @@
             <td>
               <input
                 class="finance-input"
-                data-employee-id="{{ entry.employee_id }}"
+                data-entry-key="{{ entry.key }}"
                 data-field="{{ field }}"
                 inputmode="decimal"
                 autocomplete="off"
@@ -161,7 +130,41 @@
           <tr class="calc-row">
             <th scope="row" class="finance-row-label">Total Given</th>
             {% for entry in sheet.entries %}
-            <td class="calc-cell" data-employee-id="{{ entry.employee_id }}" data-calc="total_given">{{ fmt_num(entry.total_given) }}</td>
+            <td class="calc-cell" data-entry-key="{{ entry.key }}" data-calc="total_given">{{ fmt_num(entry.total_given) }}</td>
+            {% endfor %}
+          </tr>
+
+          <tr class="finance-spacer-row"><td colspan="{{ sheet.entries|length + 1 }}"></td></tr>
+
+          {% set receive_rows = [
+            ('receive_by_bank', 'Receive by Bank'),
+            ('receive_by_crm', 'Receive by CRM'),
+            ('receive_by_payment', 'Receive by Payment'),
+            ('receive_by_balance', 'Receive by Balance'),
+            ('receive_by_cash', 'Receive by Cash'),
+          ] %}
+          {% for field, label in receive_rows %}
+          <tr>
+            <th scope="row" class="finance-row-label">{{ label }}</th>
+            {% for entry in sheet.entries %}
+            <td>
+              <input
+                class="finance-input"
+                data-entry-key="{{ entry.key }}"
+                data-field="{{ field }}"
+                inputmode="decimal"
+                autocomplete="off"
+                aria-label="{{ entry.dsr_name }} {{ label }}"
+                value="{{ fmt_num(entry[field]) }}"
+              >
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+          <tr class="calc-row">
+            <th scope="row" class="finance-row-label">Total Receive</th>
+            {% for entry in sheet.entries %}
+            <td class="calc-cell" data-entry-key="{{ entry.key }}" data-calc="total_receive">{{ fmt_num(entry.total_receive) }}</td>
             {% endfor %}
           </tr>
 
@@ -170,7 +173,7 @@
           <tr class="calc-row finance-difference-row">
             <th scope="row" class="finance-row-label">Difference</th>
             {% for entry in sheet.entries %}
-            <td class="calc-cell{% if entry.difference < 0 %} negative{% endif %}" data-employee-id="{{ entry.employee_id }}" data-calc="difference">{{ fmt_num(entry.difference) }}</td>
+            <td class="calc-cell{% if entry.difference < 0 %} negative{% endif %}" data-entry-key="{{ entry.key }}" data-calc="difference">{{ fmt_num(entry.difference) }}</td>
             {% endfor %}
           </tr>
         </tbody>
@@ -190,11 +193,6 @@
         <div class="finance-summary-label">Total Mother</div>
         <div class="finance-summary-value calc-cell" data-sheet-total="total_mother">{{ fmt_num(sheet.totals.total_mother) }}</div>
       </div>
-      <div class="finance-summary-card finance-remaining-card" id="finance-remaining-card">
-        <div class="finance-summary-label">Remaining Mother Balance</div>
-        <div class="finance-summary-value calc-cell{% if sheet.totals.remaining_mother_balance < 0 %} negative{% endif %}" data-sheet-total="remaining_mother_balance">{{ fmt_num(sheet.totals.remaining_mother_balance) }}</div>
-        <div class="finance-summary-note">Previous Mother Balance &minus; all BL rows</div>
-      </div>
       <div class="finance-summary-card">
         <div class="finance-summary-label">Total CRM</div>
         <div class="finance-summary-value calc-cell" data-sheet-total="total_crm">{{ fmt_num(sheet.totals.total_crm) }}</div>
@@ -205,35 +203,14 @@
       </div>
     </div>
   </section>
-
-  <aside class="card finance-history-card no-print">
-    <h2>History</h2>
-    <p class="muted" style="margin-top: 0;">Saved sheets, newest first.</p>
-    <ul id="finance-history-list" class="finance-history-list">
-      {% for row in history %}
-      <li>
-        <a href="{{ url_for('admin.finance_records', date=row.date) }}" class="{% if row.date == sheet.date %}active{% endif %}" data-history-date="{{ row.date }}">
-          <span class="finance-history-date">{{ row.date }}</span>
-          <span class="finance-history-meta">Mother {{ fmt_num(row.total_mother) }} · Cash {{ fmt_num(row.total_cash) }}</span>
-        </a>
-      </li>
-      {% else %}
-      <li class="muted">No saved finance records yet.</li>
-      {% endfor %}
-    </ul>
-  </aside>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script>
   window.FINANCE_INIT = {{ sheet | tojson }};
-  window.FINANCE_HISTORY = {{ history | tojson }};
   window.FINANCE_CONFIG = {
-    sheetUrl: {{ url_for('admin.finance_sheet_api') | tojson }},
-    historyUrl: {{ url_for('admin.finance_history_api') | tojson }},
     saveUrl: {{ url_for('admin.finance_save_api') | tojson }},
-    pageUrl: {{ url_for('admin.finance_records') | tojson }},
     csrfToken: {{ csrf_token() | tojson }}
   };
 </script>
@@ -250,24 +227,33 @@
     var FIELDS = [
       'previous',
       'given_1_bl',
-      'receive_2_cash',
-      'receive_3_bl',
-      'receive_4_bl',
-      'receive_5_bl',
-      'given_by_bank',
-      'given_by_crm',
-      'given_by_cash'
+      'given_2_cash',
+      'given_3_bl',
+      'given_4_bl',
+      'given_5_bl',
+      'given_6_bl',
+      'receive_by_bank',
+      'receive_by_crm',
+      'receive_by_payment',
+      'receive_by_balance',
+      'receive_by_cash'
     ];
-    var BL_FIELDS = ['given_1_bl', 'receive_3_bl', 'receive_4_bl', 'receive_5_bl'];
-    var RECEIVE_FIELDS = [
+    var GIVEN_FIELDS = [
       'previous',
       'given_1_bl',
-      'receive_2_cash',
-      'receive_3_bl',
-      'receive_4_bl',
-      'receive_5_bl'
+      'given_2_cash',
+      'given_3_bl',
+      'given_4_bl',
+      'given_5_bl',
+      'given_6_bl'
     ];
-    var GIVEN_FIELDS = ['given_by_bank', 'given_by_crm', 'given_by_cash'];
+    var RECEIVE_FIELDS = [
+      'receive_by_bank',
+      'receive_by_crm',
+      'receive_by_payment',
+      'receive_by_balance',
+      'receive_by_cash'
+    ];
 
     function toNumber(raw) {
       if (raw === null || raw === undefined) {
@@ -310,28 +296,33 @@
     }
 
     function collectEntries() {
-      var byId = {};
+      var byKey = {};
       (initial.entries || []).forEach(function (entry) {
-        var item = {employee_id: entry.employee_id};
+        var item = {
+          key: entry.key,
+          employee_id: entry.employee_id,
+          column_key: entry.column_key,
+          is_default: Boolean(entry.is_default)
+        };
         FIELDS.forEach(function (field) {
           item[field] = 0;
         });
-        byId[String(entry.employee_id)] = item;
+        byKey[String(entry.key)] = item;
       });
 
-      document.querySelectorAll('[data-employee-id][data-field]').forEach(function (input) {
-        var id = String(input.getAttribute('data-employee-id'));
-        if (!byId[id]) {
-          byId[id] = {employee_id: Number(id)};
+      document.querySelectorAll('[data-entry-key][data-field]').forEach(function (input) {
+        var key = String(input.getAttribute('data-entry-key'));
+        if (!byKey[key]) {
+          byKey[key] = {key: key, employee_id: null, column_key: null, is_default: false};
           FIELDS.forEach(function (field) {
-            byId[id][field] = 0;
+            byKey[key][field] = 0;
           });
         }
-        byId[id][input.getAttribute('data-field')] = toNumber(input.value);
+        byKey[key][input.getAttribute('data-field')] = toNumber(input.value);
       });
 
-      return Object.keys(byId).map(function (id) {
-        return byId[id];
+      return Object.keys(byKey).map(function (key) {
+        return byKey[key];
       });
     }
 
@@ -340,27 +331,24 @@
       var previousCash = readSheetField('previous_cash');
 
       var entries = collectEntries().map(function (entry) {
-        var totalReceive = round2(
-          RECEIVE_FIELDS.reduce(function (total, field) {
-            return total + toNumber(entry[field]);
-          }, 0)
-        );
         var totalGiven = round2(
           GIVEN_FIELDS.reduce(function (total, field) {
             return total + toNumber(entry[field]);
           }, 0)
         );
-        var blTotal = round2(
-          BL_FIELDS.reduce(function (total, field) {
+        var totalReceive = round2(
+          RECEIVE_FIELDS.reduce(function (total, field) {
             return total + toNumber(entry[field]);
           }, 0)
         );
         var result = {
+          key: entry.key,
           employee_id: entry.employee_id,
-          total_receive: totalReceive,
+          column_key: entry.column_key,
+          is_default: Boolean(entry.is_default),
           total_given: totalGiven,
-          difference: round2(totalReceive - totalGiven),
-          bl_total: blTotal
+          total_receive: totalReceive,
+          difference: round2(totalGiven - totalReceive)
         };
         FIELDS.forEach(function (field) {
           result[field] = toNumber(entry[field]);
@@ -368,24 +356,21 @@
         return result;
       });
 
-      var totalBl = round2(
-        entries.reduce(function (total, entry) {
-          return total + entry.bl_total;
-        }, 0)
-      );
+      var dsrEntries = entries.filter(function (entry) {
+        return !entry.is_default;
+      });
 
       return {
         previous_mother_balance: previousMother,
         previous_cash: previousCash,
         entries: entries,
         totals: {
-          total_receive: sumBy(entries, 'total_receive'),
-          total_given: sumBy(entries, 'total_given'),
-          dsr_due: sumBy(entries, 'difference'),
-          total_mother: round2(previousMother + sumBy(entries, 'given_by_bank')),
-          total_crm: sumBy(entries, 'given_by_crm'),
-          total_cash: round2(previousCash + sumBy(entries, 'given_by_cash')),
-          remaining_mother_balance: round2(previousMother - totalBl)
+          total_given: sumBy(dsrEntries, 'total_given'),
+          total_receive: sumBy(dsrEntries, 'total_receive'),
+          dsr_due: sumBy(dsrEntries, 'difference'),
+          total_mother: round2(previousMother + sumBy(dsrEntries, 'receive_by_bank')),
+          total_crm: sumBy(dsrEntries, 'receive_by_crm'),
+          total_cash: round2(previousCash + sumBy(dsrEntries, 'receive_by_cash'))
         }
       };
     }
@@ -393,9 +378,9 @@
     function applyComputed() {
       var computed = computeSheet();
       computed.entries.forEach(function (entry) {
-        ['total_receive', 'total_given', 'difference'].forEach(function (key) {
+        ['total_given', 'total_receive', 'difference'].forEach(function (key) {
           var cell = document.querySelector(
-            '[data-calc="' + key + '"][data-employee-id="' + entry.employee_id + '"]'
+            '[data-calc="' + key + '"][data-entry-key="' + entry.key + '"]'
           );
           if (!cell) {
             return;
@@ -413,13 +398,6 @@
         });
       });
 
-      var remainingCard = document.getElementById('finance-remaining-card');
-      if (remainingCard) {
-        remainingCard.classList.toggle(
-          'negative-card',
-          computed.totals.remaining_mother_balance < 0
-        );
-      }
       return computed;
     }
 
@@ -449,41 +427,6 @@
       );
     }
 
-    function renderHistory(rows) {
-      var list = document.getElementById('finance-history-list');
-      if (!list) {
-        return;
-      }
-      list.textContent = '';
-      if (!rows || !rows.length) {
-        var empty = document.createElement('li');
-        empty.className = 'muted';
-        empty.textContent = 'No saved finance records yet.';
-        list.appendChild(empty);
-        return;
-      }
-      rows.forEach(function (row) {
-        var item = document.createElement('li');
-        var link = document.createElement('a');
-        link.href = config.pageUrl + '?date=' + encodeURIComponent(row.date);
-        link.setAttribute('data-history-date', row.date);
-        if (row.date === initial.date) {
-          link.classList.add('active');
-        }
-        var dateSpan = document.createElement('span');
-        dateSpan.className = 'finance-history-date';
-        dateSpan.textContent = row.date;
-        var metaSpan = document.createElement('span');
-        metaSpan.className = 'finance-history-meta';
-        metaSpan.textContent =
-          'Mother ' + formatNumber(row.total_mother) + ' · Cash ' + formatNumber(row.total_cash);
-        link.appendChild(dateSpan);
-        link.appendChild(metaSpan);
-        item.appendChild(link);
-        list.appendChild(item);
-      });
-    }
-
     function buildSavePayload(computed) {
       return {
         date: initial.date,
@@ -491,16 +434,21 @@
         previous_cash: computed.previous_cash,
         entries: computed.entries.map(function (entry) {
           return {
+            key: entry.key,
             employee_id: entry.employee_id,
+            column_key: entry.column_key,
             previous: entry.previous,
             given_1_bl: entry.given_1_bl,
-            receive_2_cash: entry.receive_2_cash,
-            receive_3_bl: entry.receive_3_bl,
-            receive_4_bl: entry.receive_4_bl,
-            receive_5_bl: entry.receive_5_bl,
-            given_by_bank: entry.given_by_bank,
-            given_by_crm: entry.given_by_crm,
-            given_by_cash: entry.given_by_cash
+            given_2_cash: entry.given_2_cash,
+            given_3_bl: entry.given_3_bl,
+            given_4_bl: entry.given_4_bl,
+            given_5_bl: entry.given_5_bl,
+            given_6_bl: entry.given_6_bl,
+            receive_by_bank: entry.receive_by_bank,
+            receive_by_crm: entry.receive_by_crm,
+            receive_by_payment: entry.receive_by_payment,
+            receive_by_balance: entry.receive_by_balance,
+            receive_by_cash: entry.receive_by_cash
           };
         })
       };
@@ -550,7 +498,6 @@
             initial.saved = true;
             initial.updated_at = body.sheet.updated_at;
           }
-          renderHistory(body.history || []);
           setDirty(false);
           setStatus('Saved successfully', 'saved');
           var source = document.getElementById('finance-sheet-source');
@@ -583,7 +530,7 @@
       if (!target || typeof target.closest !== 'function') {
         return;
       }
-      var link = target.closest('.finance-date-link, #finance-history-list a');
+      var link = target.closest('.finance-date-link');
       if (link && !confirmDiscard()) {
         event.preventDefault();
       }

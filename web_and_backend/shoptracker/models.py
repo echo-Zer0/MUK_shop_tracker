@@ -188,12 +188,15 @@ class FinanceSheet(db.Model):
 
 
 class FinanceSheetEntry(db.Model):
-    """Per-DSR balance and transaction line items for a daily finance sheet."""
+    """Per-column balance and transaction line items for a daily finance sheet."""
 
     __tablename__ = "finance_sheet_entries"
     __table_args__ = (
         db.UniqueConstraint(
             "sheet_id", "employee_id", name="uq_finance_entry_sheet_employee"
+        ),
+        db.UniqueConstraint(
+            "sheet_id", "column_key", name="uq_finance_entry_sheet_column"
         ),
     )
 
@@ -202,18 +205,22 @@ class FinanceSheetEntry(db.Model):
         db.Integer, db.ForeignKey("finance_sheets.id"), nullable=False, index=True
     )
     employee_id = db.Column(
-        db.Integer, db.ForeignKey("employees.id"), nullable=False, index=True
+        db.Integer, db.ForeignKey("employees.id"), nullable=True, index=True
     )
+    column_key = db.Column(db.String(32), nullable=True)
     dsr_name = db.Column(db.String(255), nullable=True)
     previous = db.Column(db.Float, nullable=False, default=0.0)
     given_1_bl = db.Column(db.Float, nullable=False, default=0.0)
-    receive_2_cash = db.Column(db.Float, nullable=False, default=0.0)
-    receive_3_bl = db.Column(db.Float, nullable=False, default=0.0)
-    receive_4_bl = db.Column(db.Float, nullable=False, default=0.0)
-    receive_5_bl = db.Column(db.Float, nullable=False, default=0.0)
-    given_by_bank = db.Column(db.Float, nullable=False, default=0.0)
-    given_by_crm = db.Column(db.Float, nullable=False, default=0.0)
-    given_by_cash = db.Column(db.Float, nullable=False, default=0.0)
+    given_2_cash = db.Column(db.Float, nullable=False, default=0.0)
+    given_3_bl = db.Column(db.Float, nullable=False, default=0.0)
+    given_4_bl = db.Column(db.Float, nullable=False, default=0.0)
+    given_5_bl = db.Column(db.Float, nullable=False, default=0.0)
+    given_6_bl = db.Column(db.Float, nullable=False, default=0.0)
+    receive_by_bank = db.Column(db.Float, nullable=False, default=0.0)
+    receive_by_crm = db.Column(db.Float, nullable=False, default=0.0)
+    receive_by_payment = db.Column(db.Float, nullable=False, default=0.0)
+    receive_by_balance = db.Column(db.Float, nullable=False, default=0.0)
+    receive_by_cash = db.Column(db.Float, nullable=False, default=0.0)
 
     sheet = db.relationship("FinanceSheet", back_populates="entries")
     employee = db.relationship(

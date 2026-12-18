@@ -651,7 +651,7 @@ audio {
 
 .finance-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 260px;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   align-items: start;
 }
@@ -780,62 +780,6 @@ audio {
 .finance-remaining-card.negative-card {
   border-color: var(--danger-border);
   background: rgb(255 92 92 / 0.12);
-}
-
-.finance-history-card {
-  position: sticky;
-  top: 1rem;
-}
-
-.finance-history-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.finance-history-list a {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid rgb(0 255 65 / 0.22);
-  border-radius: 0.75rem;
-  color: #FFFFFF;
-  text-decoration: none;
-  background: rgb(0 18 38 / 0.35);
-}
-
-.finance-history-list a:hover {
-  border-color: rgb(0 255 255 / 0.5);
-  text-decoration: none;
-}
-
-.finance-history-list a.active {
-  border-color: rgb(0 255 65 / 0.65);
-  background: rgb(0 255 65 / 0.12);
-}
-
-.finance-history-date {
-  font-weight: 600;
-  color: var(--cyan);
-}
-
-.finance-history-meta {
-  font-size: 0.78rem;
-  color: var(--text-muted);
-}
-
-@media (max-width: 960px) {
-  .finance-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .finance-history-card {
-    position: static;
-  }
 }
 
 @media print {

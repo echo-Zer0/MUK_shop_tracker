@@ -651,7 +651,6 @@ def finance_records():
     return render_template(
         "finance_records.html",
         sheet=sheet,
-        history=serialize_finance_history(),
         date_input=sheet["date"],
         previous_date=format_date_ddmmyyyy(selected_date - timedelta(days=1)),
         next_date=format_date_ddmmyyyy(selected_date + timedelta(days=1)),
