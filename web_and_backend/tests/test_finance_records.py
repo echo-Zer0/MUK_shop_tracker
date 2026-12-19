@@ -67,6 +67,7 @@ def test_finance_page_requires_admin_and_defaults_to_today(client, app):
         )
         db.session.commit()
         today_display = format_date_ddmmyyyy(local_today("Asia/Dhaka"))
+        today_iso = local_today("Asia/Dhaka").isoformat()
 
     assert _login_admin(client).status_code == 302
     resp = client.get("/finance-records")
@@ -76,8 +77,8 @@ def test_finance_page_requires_admin_and_defaults_to_today(client, app):
     assert "Finance Records" in html
     assert 'href="/finance-records"' in html
     assert "Sheet Date (DD-MM-YYYY)" in html
-    assert f'value="{today_display}"' in html
-    assert 'type="date"' not in html
+    assert f'value="{today_iso}"' in html
+    assert 'type="date"' in html
     assert "Previous Mother Balance" in html
     assert "Previous Cash" in html
     assert "Given 1 (BL)" in html
@@ -95,6 +96,7 @@ def test_finance_page_requires_admin_and_defaults_to_today(client, app):
     assert "Remaining Mother Balance" not in html
     assert "DSR Alpha" in html and "DSR Beta" in html
     assert "date-format.js" in html
+    assert "date-picker.js" not in html
     assert "finance-history" not in html
     assert "History" not in html
 
@@ -197,7 +199,7 @@ def test_finance_save_recomputes_totals_history_and_carry_forward(client, app):
         assert len(saved.entries) == 3
 
     page_html = client.get("/finance-records?date=2026-12-17").get_data(as_text=True)
-    assert 'value="17-12-2026"' in page_html
+    assert 'value="2026-12-17"' in page_html
     assert "Saved record for 17-12-2026." in page_html
     assert "187026" in page_html
     assert "17-12-2026" in page_html
@@ -330,7 +332,9 @@ def test_web_date_filters_accept_ddmmyyyy_and_csv_uses_ddmmyyyy(client, app):
         )
         db.session.commit()
         emp_id = emp.id
-        today_display = format_date_ddmmyyyy(local_today("Asia/Dhaka"))
+        today = local_today("Asia/Dhaka")
+        today_display = format_date_ddmmyyyy(today)
+        today_iso = today.isoformat()
         expected_row_date = format_local(submitted_at, "Asia/Dhaka", "%d-%m-%Y")
 
     assert _login_admin(client).status_code == 302
@@ -339,13 +343,13 @@ def test_web_date_filters_accept_ddmmyyyy_and_csv_uses_ddmmyyyy(client, app):
     assert reports.status_code == 200
     reports_html = reports.get_data(as_text=True)
     assert "DSR Alpha" in reports_html
-    assert f'value="{today_display}"' in reports_html
-    assert 'type="date"' not in reports_html
+    assert f'value="{today_iso}"' in reports_html
+    assert 'type="date"' in reports_html
+    assert "date-picker.js" not in reports_html
 
-    # ISO fallback query values are normalized back to DD-MM-YYYY for display.
-    iso_today = local_today("Asia/Dhaka").isoformat()
-    iso_reports = client.get(f"/daily-reports?date_from={iso_today}&date_to={iso_today}")
-    assert f'value="{today_display}"' in iso_reports.get_data(as_text=True)
+    # ISO fallback query values are normalized for display.
+    iso_reports = client.get(f"/daily-reports?date_from={today_iso}&date_to={today_iso}")
+    assert f'value="{today_iso}"' in iso_reports.get_data(as_text=True)
 
     csv_resp = client.get(
         f"/daily-reports/download?employee_id={emp_id}&date_from={today_display}&date_to={today_display}"
@@ -358,8 +362,9 @@ def test_web_date_filters_accept_ddmmyyyy_and_csv_uses_ddmmyyyy(client, app):
     visits = client.get(f"/visits?date_from={today_display}&date_to={today_display}")
     assert visits.status_code == 200
     visits_html = visits.get_data(as_text=True)
-    assert f'value="{today_display}"' in visits_html
-    assert 'type="date"' not in visits_html
+    assert f'value="{today_iso}"' in visits_html
+    assert 'type="date"' in visits_html
+    assert "date-picker.js" not in visits_html
 
     bad_filter = client.get("/visits?date_from=12-18-2026")
     assert bad_filter.status_code == 200

@@ -19,7 +19,7 @@
   <form method="get" action="{{ url_for('admin.finance_records') }}" id="finance-date-form" class="finance-date-form">
     <div>
       <label for="finance-date">Sheet Date (DD-MM-YYYY)</label>
-      <input id="finance-date" name="date" type="text" inputmode="numeric" maxlength="10" placeholder="DD-MM-YYYY" pattern="\d{2}-\d{2}-\d{4}" value="{{ date_input }}" required>
+      <input id="finance-date" name="date" type="date" value="{{ date_input }}" required>
     </div>
     <button type="submit" class="btn">Open Date</button>
   </form>
@@ -540,9 +540,9 @@
     if (dateForm) {
       dateForm.addEventListener('submit', function (event) {
         var dateInput = document.getElementById('finance-date');
-        if (!dateInput || !dateHelpers.parseDDMMYYYY(dateInput.value)) {
+        if (!dateInput || !dateHelpers.parseDateInput(dateInput.value)) {
           event.preventDefault();
-          window.alert('Enter a valid date in DD-MM-YYYY format (for example 18-12-2026).');
+          window.alert('Choose a valid date.');
           if (dateInput) {
             dateInput.focus();
           }

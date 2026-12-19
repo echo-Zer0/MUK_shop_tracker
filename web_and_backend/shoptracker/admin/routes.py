@@ -651,7 +651,7 @@ def finance_records():
     return render_template(
         "finance_records.html",
         sheet=sheet,
-        date_input=sheet["date"],
+        date_input=sheet["iso_date"],
         previous_date=format_date_ddmmyyyy(selected_date - timedelta(days=1)),
         next_date=format_date_ddmmyyyy(selected_date + timedelta(days=1)),
         today_date=format_date_ddmmyyyy(today),
@@ -748,6 +748,8 @@ def _dsr_report_filters():
 
     display_date_from = date_from
     display_date_to = date_to
+    iso_date_from = ""
+    iso_date_to = ""
     if date_from or date_to:
         try:
             start_utc, end_utc = local_date_range_to_utc(
@@ -755,8 +757,12 @@ def _dsr_report_filters():
             )
             parsed_from = parse_date_input(date_from)
             parsed_to = parse_date_input(date_to)
-            display_date_from = format_date_ddmmyyyy(parsed_from) if parsed_from else ""
-            display_date_to = format_date_ddmmyyyy(parsed_to) if parsed_to else ""
+            if parsed_from:
+                display_date_from = format_date_ddmmyyyy(parsed_from)
+                iso_date_from = parsed_from.isoformat()
+            if parsed_to:
+                display_date_to = format_date_ddmmyyyy(parsed_to)
+                iso_date_to = parsed_to.isoformat()
             if start_utc:
                 query = query.filter(DsrReport.submitted_at >= start_utc)
             if end_utc:
@@ -768,6 +774,8 @@ def _dsr_report_filters():
         "employee_id": employee_id,
         "date_from": display_date_from,
         "date_to": display_date_to,
+        "date_from_iso": iso_date_from,
+        "date_to_iso": iso_date_to,
     }
 
 
@@ -1050,6 +1058,8 @@ def visits_list():
 
     display_date_from = date_from
     display_date_to = date_to
+    iso_date_from = ""
+    iso_date_to = ""
     if date_from or date_to:
         try:
             start_utc, end_utc = local_date_range_to_utc(
@@ -1057,8 +1067,12 @@ def visits_list():
             )
             parsed_from = parse_date_input(date_from)
             parsed_to = parse_date_input(date_to)
-            display_date_from = format_date_ddmmyyyy(parsed_from) if parsed_from else ""
-            display_date_to = format_date_ddmmyyyy(parsed_to) if parsed_to else ""
+            if parsed_from:
+                display_date_from = format_date_ddmmyyyy(parsed_from)
+                iso_date_from = parsed_from.isoformat()
+            if parsed_to:
+                display_date_to = format_date_ddmmyyyy(parsed_to)
+                iso_date_to = parsed_to.isoformat()
             if start_utc:
                 query = query.filter(Visit.visit_time >= start_utc)
             if end_utc:
@@ -1085,6 +1099,8 @@ def visits_list():
             "employee_id": employee_id,
             "date_from": display_date_from,
             "date_to": display_date_to,
+            "date_from_iso": iso_date_from,
+            "date_to_iso": iso_date_to,
             "day_of_week": day_of_week,
         },
     )

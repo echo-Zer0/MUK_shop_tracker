@@ -22,11 +22,11 @@
     </div>
     <div>
       <label for="date_from">From Date (DD-MM-YYYY)</label>
-      <input id="date_from" name="date_from" type="text" inputmode="numeric" maxlength="10" placeholder="DD-MM-YYYY" pattern="\d{2}-\d{2}-\d{4}" value="{{ filters.date_from }}">
+      <input id="date_from" name="date_from" type="date" value="{{ filters.date_from_iso }}">
     </div>
     <div>
       <label for="date_to">To Date (DD-MM-YYYY)</label>
-      <input id="date_to" name="date_to" type="text" inputmode="numeric" maxlength="10" placeholder="DD-MM-YYYY" pattern="\d{2}-\d{2}-\d{4}" value="{{ filters.date_to }}">
+      <input id="date_to" name="date_to" type="date" value="{{ filters.date_to_iso }}">
     </div>
     <div class="filter-actions">
       <button type="submit" class="btn btn-primary">Apply Filters</button>
