@@ -214,22 +214,23 @@ def test_finance_save_recomputes_totals_history_and_carry_forward(client, app):
     assert history_resp.status_code == 200
     assert history_resp.get_json()["history"][0]["date"] == "17-12-2026"
 
-    # Unsaved next day carries forward closing balances and each DSR's difference.
+    # Unsaved next day starts fresh with previous values at 0 (no carry-forward).
     next_resp = client.get("/finance-records/api/sheet?date=18-12-2026")
     assert next_resp.status_code == 200
     next_sheet = next_resp.get_json()["sheet"]
     assert next_sheet["saved"] is False
-    assert next_sheet["carried_from"] == "17-12-2026"
-    assert next_sheet["previous_mother_balance"] == 194810
-    assert next_sheet["previous_cash"] == 100000
+    assert next_sheet["carried_from"] is None
+    assert next_sheet["previous_mother_balance"] == 0
+    assert next_sheet["previous_cash"] == 0
     next_entries = {
         entry["employee_id"]: entry
         for entry in next_sheet["entries"]
         if entry["employee_id"] is not None
     }
-    assert next_entries[dsr1_id]["previous"] == -31284
-    assert next_entries[dsr2_id]["previous"] == -1500
-    assert next_entries[dsr3_id]["previous"] == 74716
+    assert next_entries[dsr1_id]["previous"] == 0
+    assert next_entries[dsr2_id]["previous"] == 0
+    assert next_entries[dsr3_id]["previous"] == 0
+    assert all(entry["previous"] == 0 for entry in next_sheet["entries"])
 
     # Saving a later day with manual overrides upserts and history stays newest-first.
     next_payload = {

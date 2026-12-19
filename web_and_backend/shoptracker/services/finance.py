@@ -230,34 +230,11 @@ def serialize_sheet_payload(
     }
 
 
-def _latest_prior_sheet(target_date: date) -> FinanceSheet | None:
-    return (
-        FinanceSheet.query.filter(FinanceSheet.sheet_date < target_date)
-        .order_by(FinanceSheet.sheet_date.desc())
-        .first()
-    )
-
-
-def build_carried_forward_payload(target_date: date) -> dict:
-    """Build an unsaved sheet for target_date, carrying forward the last saved day."""
-    prior = _latest_prior_sheet(target_date)
-    prev_mother = 0.0
-    prev_cash = 0.0
-    carried_from: str | None = None
-    prior_entries: dict[str, dict] = {}
-    if prior is not None:
-        prior_payload = serialize_sheet_payload(prior, saved=True)
-        prev_mother = prior_payload["totals"]["total_mother"]
-        prev_cash = prior_payload["totals"]["total_cash"]
-        carried_from = prior_payload["date"]
-        prior_entries = {e["key"]: e for e in prior_payload["entries"]}
-
+def build_fresh_sheet_payload(target_date: date) -> dict:
+    """Build an unsaved sheet for target_date with all previous values starting at 0."""
     entries = []
     for emp in active_employees():
         values = _empty_values()
-        prior_entry = prior_entries.get(f"dsr_{emp.id}")
-        if prior_entry is not None:
-            values["previous"] = _clean_number(prior_entry.get("difference", 0))
         entries.append(
             {
                 "key": f"dsr_{emp.id}",
@@ -271,9 +248,6 @@ def build_carried_forward_payload(target_date: date) -> dict:
         )
     for column_key, label in DEFAULT_COLUMNS.items():
         values = _empty_values()
-        prior_entry = prior_entries.get(column_key)
-        if prior_entry is not None:
-            values["previous"] = _clean_number(prior_entry.get("difference", 0))
         entries.append(
             {
                 "key": column_key,
@@ -286,28 +260,26 @@ def build_carried_forward_payload(target_date: date) -> dict:
             }
         )
 
-    prev_mother = _clean_number(prev_mother)
-    prev_cash = _clean_number(prev_cash)
     return {
         "date": format_date_ddmmyyyy(target_date),
         "iso_date": target_date.isoformat(),
         "saved": False,
-        "carried_from": carried_from,
-        "previous_mother_balance": prev_mother,
-        "previous_cash": prev_cash,
+        "carried_from": None,
+        "previous_mother_balance": 0.0,
+        "previous_cash": 0.0,
         "entries": entries,
-        "totals": compute_sheet_totals(entries, prev_mother, prev_cash),
+        "totals": compute_sheet_totals(entries, 0.0, 0.0),
         "created_at": None,
         "updated_at": None,
     }
 
 
 def get_sheet_payload(target_date: date) -> dict:
-    """Return the saved sheet for target_date, or a carried-forward fresh sheet."""
+    """Return the saved sheet for target_date, or a fresh zeroed sheet."""
     sheet = FinanceSheet.query.filter_by(sheet_date=target_date).first()
     if sheet is not None:
         return serialize_sheet_payload(sheet, saved=True)
-    return build_carried_forward_payload(target_date)
+    return build_fresh_sheet_payload(target_date)
 
 
 def serialize_finance_history() -> list[dict]:

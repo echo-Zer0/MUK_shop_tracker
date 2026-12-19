@@ -28,10 +28,8 @@
       <span id="finance-sheet-source" class="muted">
         {% if sheet.saved %}
           Saved record for {{ sheet.date }}.
-        {% elif sheet.carried_from %}
-          New sheet carried forward from {{ sheet.carried_from }}.
         {% else %}
-          New sheet — no previous saved record to carry forward.
+          New sheet — values start at 0.
         {% endif %}
       </span>
       <span id="finance-dirty-indicator" class="badge badge-warn" hidden>Unsaved changes</span>
